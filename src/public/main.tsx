@@ -71,6 +71,8 @@ function PublicApp() {
           activeClosureTitle: evaluatedStatuses.activeClosureTitle,
           isOpenHolidayToday: evaluatedStatuses.isOpenHolidayToday,
           openHolidayTodayLabel: evaluatedStatuses.openHolidayTodayLabel,
+          openHolidayTodayLunch: evaluatedStatuses.openHolidayTodayLunch,
+          openHolidayTodayDinner: evaluatedStatuses.openHolidayTodayDinner,
         },
         now
       ),
@@ -111,6 +113,7 @@ function PublicApp() {
           schedule={catalog.generalInfo.schedule}
           contact={catalog.generalInfo.contact}
           currentDayIndex={openStatus.currentDayIndex}
+          upcomingOpenHolidays={evaluatedStatuses.upcomingOpenHolidays}
         />
       </main>
 

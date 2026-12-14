@@ -1,6 +1,7 @@
 import type {
   CatalogData,
   DaySchedule,
+  FrenchHolidayId,
   GeneralInfo,
   IngredientCategory,
   IngredientItem,
@@ -49,9 +50,9 @@ export function formatPriceCents(cents: number): string {
 }
 
 export function parseEurosToCents(raw: string): number | null {
-  const normalized = raw.trim().replace(',', '.').replace(/[^0-9.]/g, '');
-  if (!normalized) return null;
-  const parsed = Number.parseFloat(normalized);
+  const cleaned = raw.trim().replace(/€/g, '').replace(/\s+/g, '').replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const parsed = Number.parseFloat(cleaned);
   if (!Number.isFinite(parsed) || parsed < 0 || parsed > 500) return null;
   return Math.round(parsed * 100);
 }
@@ -63,6 +64,63 @@ export function formatTimeSlot(slot: TimeSlot | null): string {
     return m === '00' ? `${Number(h)}h` : `${Number(h)}h${m}`;
   };
   return `${fmt(slot.open)} - ${fmt(slot.close)}`;
+}
+
+export interface ParsedOpenHoliday {
+  id: FrenchHolidayId;
+  lunch: TimeSlot | null;
+  dinner: TimeSlot | null;
+  hasExplicitSchedule: boolean;
+}
+
+function parseSlotToken(token: string | undefined): TimeSlot | null {
+  if (!token) return null;
+  const parts = token.split('-');
+  if (parts.length !== 2) return null;
+  const [open, close] = parts;
+  if (!/^\d{2}:\d{2}$/.test(open) || !/^\d{2}:\d{2}$/.test(close)) return null;
+  return { open, close };
+}
+
+export function parseOpenHolidayEntry(entry: string): ParsedOpenHoliday {
+  const atIdx = entry.indexOf('@');
+  if (atIdx === -1) {
+    return {
+      id: entry as FrenchHolidayId,
+      lunch: null,
+      dinner: null,
+      hasExplicitSchedule: false,
+    };
+  }
+  const id = entry.slice(0, atIdx) as FrenchHolidayId;
+  const rest = entry.slice(atIdx + 1);
+  const [lunchTok, dinnerTok] = rest.split('|');
+  return {
+    id,
+    lunch: parseSlotToken(lunchTok),
+    dinner: parseSlotToken(dinnerTok),
+    hasExplicitSchedule: true,
+  };
+}
+
+export function serializeOpenHolidayEntry(
+  id: FrenchHolidayId,
+  lunch: TimeSlot | null,
+  dinner: TimeSlot | null
+): string {
+  const lStr = lunch ? `${lunch.open}-${lunch.close}` : '';
+  const dStr = dinner ? `${dinner.open}-${dinner.close}` : '';
+  return `${id}@${lStr}|${dStr}`;
+}
+
+export function formatHolidayHoursSummary(
+  lunch: TimeSlot | null,
+  dinner: TimeSlot | null
+): string {
+  const parts: string[] = [];
+  if (lunch) parts.push(`Midi ${formatTimeSlot(lunch)}`);
+  if (dinner) parts.push(`Soir ${formatTimeSlot(dinner)}`);
+  return parts.join(' • ');
 }
 
 function hhmmToMinutes(hhmm: string): number {
@@ -91,6 +149,8 @@ export function computeOpenStatus(
     activeClosureTitle?: string;
     isOpenHolidayToday?: boolean;
     openHolidayTodayLabel?: string;
+    openHolidayTodayLunch?: TimeSlot | null;
+    openHolidayTodayDinner?: TimeSlot | null;
   } = {},
   nowDate: Date = new Date()
 ): OpenStatusResult {
@@ -128,26 +188,6 @@ export function computeOpenStatus(
     };
   }
 
-  const today = schedule.find((d) => d.dayIndex === currentDayIndex);
-  if (!today || today.closed) {
-    if (options.isOpenHolidayToday) {
-      return {
-        isOpen: true,
-        isExceptionalClosure: false,
-        label: `Ouverture spéciale (${options.openHolidayTodayLabel || 'Jour férié'})`,
-        sublabel: 'Commandes au 04 72 19 66 37',
-        currentDayIndex,
-      };
-    }
-    return {
-      isOpen: false,
-      isExceptionalClosure: false,
-      label: 'Pizzeria fermée aujourd’hui',
-      sublabel: 'Distributeur 24h/24 disponible juste à côté',
-      currentDayIndex,
-    };
-  }
-
   const checkSlot = (slot: TimeSlot | null): string | null => {
     if (!slot) return null;
     const start = hhmmToMinutes(slot.open);
@@ -157,6 +197,58 @@ export function computeOpenStatus(
     }
     return null;
   };
+
+  const today = schedule.find((d) => d.dayIndex === currentDayIndex);
+  if (options.isOpenHolidayToday) {
+    const hLunch = options.openHolidayTodayLunch ?? null;
+    const hDinner = options.openHolidayTodayDinner ?? null;
+    if (hLunch || hDinner) {
+      const openUntil = checkSlot(hLunch) ?? checkSlot(hDinner);
+      if (openUntil) {
+        return {
+          isOpen: true,
+          isExceptionalClosure: false,
+          label: `Ouvert (${options.openHolidayTodayLabel || 'Jour férié'})`,
+          sublabel: `Ferme à ${openUntil} • Commandes au 04 72 19 66 37`,
+          currentDayIndex,
+        };
+      }
+      const nextSlot =
+        hLunch && nowMinutes < hhmmToMinutes(hLunch.open)
+          ? hLunch
+          : hDinner && nowMinutes < hhmmToMinutes(hDinner.open)
+          ? hDinner
+          : null;
+      return {
+        isOpen: false,
+        isExceptionalClosure: false,
+        label: nextSlot
+          ? `Ouvre à ${nextSlot.open.replace(':', 'h').replace('h00', 'h')} (${options.openHolidayTodayLabel || 'Jour férié'})`
+          : `Fermé (${options.openHolidayTodayLabel || 'Jour férié'})`,
+        sublabel: 'Distributeur 24h/24 disponible juste à côté',
+        currentDayIndex,
+      };
+    }
+    if (!today || today.closed) {
+      return {
+        isOpen: true,
+        isExceptionalClosure: false,
+        label: `Ouverture spéciale (${options.openHolidayTodayLabel || 'Jour férié'})`,
+        sublabel: 'Commandes au 04 72 19 66 37',
+        currentDayIndex,
+      };
+    }
+  }
+
+  if (!today || today.closed) {
+    return {
+      isOpen: false,
+      isExceptionalClosure: false,
+      label: 'Pizzeria fermée aujourd’hui',
+      sublabel: 'Distributeur 24h/24 disponible juste à côté',
+      currentDayIndex,
+    };
+  }
 
   const lunchClose = checkSlot(today.lunch);
   if (lunchClose) {

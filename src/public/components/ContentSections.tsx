@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Navigation, Phone, Star, X } from 'lucide-react';
-import { formatTimeSlot } from '../../shared/scheduleUtils';
+import { formatHolidayHoursSummary, formatTimeSlot } from '../../shared/scheduleUtils';
 import { STATIC_STORY_CONTENT } from '../../shared/staticContent';
+import { formatDateStrShortFrench, type UpcomingOpenHoliday } from '../../shared/statusEngine';
 import type { ContactInfo, DaySchedule } from '../../shared/types';
 import { BrandLogo } from '../../shared/BrandLogo';
 
@@ -220,10 +221,12 @@ export function ScheduleContactSection({
   schedule,
   contact,
   currentDayIndex,
+  upcomingOpenHolidays = [],
 }: {
   schedule: DaySchedule[];
   contact: ContactInfo;
   currentDayIndex: number;
+  upcomingOpenHolidays?: UpcomingOpenHoliday[];
 }) {
   const cleanTel = `tel:${contact.phone.replace(/\s+/g, '')}`;
 
@@ -277,6 +280,30 @@ export function ScheduleContactSection({
                 );
               })}
             </div>
+
+            {upcomingOpenHolidays.length > 0 && (
+              <div className="mt-4 rounded-2xl border border-amber-200/90 bg-amber-50/75 px-3.5 py-3 space-y-1.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                  Ouverture exceptionnelle (jour férié)
+                </p>
+                {upcomingOpenHolidays.map((h) => {
+                  const hours = formatHolidayHoursSummary(h.lunch, h.dinner);
+                  return (
+                    <div
+                      key={`${h.id}-${h.dateStr}`}
+                      className="flex items-center justify-between gap-2 text-xs font-bold text-stone-900"
+                    >
+                      <span>
+                        {h.label} ({h.isToday ? 'Aujourd’hui' : `Le ${formatDateStrShortFrench(h.dateStr)}`})
+                      </span>
+                      <span className="text-right text-amber-900">
+                        {hours || 'Ouvert'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Coordonnées + Carte Google Maps */}

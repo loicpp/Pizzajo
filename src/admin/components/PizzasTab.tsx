@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Edit3, GripVertical, Percent, Plus, Search, Trash2 } from 'lucide-react';
 import {
   formatPriceCents,
@@ -63,6 +63,50 @@ export function PizzasTab({
   const [priceInput, setPriceInput] = useState('12,50');
   const [bulkDeltaInput, setBulkDeltaInput] = useState('0,50');
   const [bulkCategory, setBulkCategory] = useState('all');
+  const [diameterDraft, setDiameterDraft] = useState(
+    String(catalog.generalInfo.pizzaDiameterCm)
+  );
+  const diameterTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setDiameterDraft(String(catalog.generalInfo.pizzaDiameterCm));
+  }, [catalog.generalInfo.pizzaDiameterCm]);
+
+  useEffect(() => {
+    return () => {
+      if (diameterTimerRef.current !== null) {
+        window.clearTimeout(diameterTimerRef.current);
+      }
+    };
+  }, []);
+
+  const commitDiameter = (raw: string) => {
+    if (diameterTimerRef.current !== null) {
+      window.clearTimeout(diameterTimerRef.current);
+      diameterTimerRef.current = null;
+    }
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setDiameterDraft(String(catalog.generalInfo.pizzaDiameterCm));
+      return;
+    }
+    const parsed = Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(parsed)) {
+      setDiameterDraft(String(catalog.generalInfo.pizzaDiameterCm));
+      return;
+    }
+    const clamped = Math.min(60, Math.max(15, parsed));
+    setDiameterDraft(String(clamped));
+    if (clamped !== catalog.generalInfo.pizzaDiameterCm) {
+      onChange({
+        ...catalog,
+        generalInfo: {
+          ...catalog.generalInfo,
+          pizzaDiameterCm: clamped,
+        },
+      });
+    }
+  };
 
   // États Drag & Drop par poignée à gauche
   const [armedPizzaId, setArmedPizzaId] = useState<string | null>(null);
@@ -125,8 +169,8 @@ export function PizzasTab({
     e.preventDefault();
     if (!editingPizza) return;
     const cents = parseEurosToCents(priceInput);
-    if (cents === null || cents < 100) {
-      window.alert('Veuillez saisir un prix valide (ex : 12,50).');
+    if (cents === null || cents < 100 || cents > 15000) {
+      window.alert('Veuillez saisir un prix valide compris entre 1,00 € et 150,00 € (ex : 12,50).');
       return;
     }
 
@@ -193,9 +237,16 @@ export function PizzasTab({
     });
   };
 
-  const handleInlinePriceChange = (pizzaId: string, rawEuros: string) => {
-    const cents = parseEurosToCents(rawEuros);
-    if (cents === null || cents < 100) return;
+  const handleInlinePriceChange = (pizzaId: string, inputEl: HTMLInputElement) => {
+    const cents = parseEurosToCents(inputEl.value);
+    const current = catalog.pizzas.find((p) => p.id === pizzaId);
+    if (!current) return;
+    if (cents === null || cents < 100 || cents > 15000) {
+      inputEl.value = (current.priceCents / 100).toFixed(2).replace('.', ',');
+      window.alert('Prix invalide : saisissez un montant entre 1,00 € et 150,00 €.');
+      return;
+    }
+    if (cents === current.priceCents) return;
     onChange({
       ...catalog,
       pizzas: catalog.pizzas.map((p) => (p.id === pizzaId ? { ...p, priceCents: cents } : p)),
@@ -335,6 +386,7 @@ export function PizzasTab({
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
             <input
               type="search"
+              maxLength={80}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filtrer par nom de pizza…"
@@ -384,6 +436,7 @@ export function PizzasTab({
             </select>
             <input
               type="text"
+              maxLength={10}
               value={bulkDeltaInput}
               onChange={(e) => setBulkDeltaInput(e.target.value)}
               className="w-16 rounded-lg border border-stone-300 px-2 py-1.5 text-xs text-center font-bold"
@@ -529,8 +582,9 @@ export function PizzasTab({
                       <input
                         key={`${pizza.id}-${pizza.priceCents}`}
                         type="text"
+                        maxLength={10}
                         defaultValue={(pizza.priceCents / 100).toFixed(2).replace('.', ',')}
-                        onBlur={(e) => handleInlinePriceChange(pizza.id, e.target.value)}
+                        onBlur={(e) => handleInlinePriceChange(pizza.id, e.currentTarget)}
                         className="w-14 bg-transparent text-right text-sm font-black text-stone-900 focus:outline-none"
                         title="Modifier rapidement le prix"
                       />
@@ -587,16 +641,21 @@ export function PizzasTab({
               <input
                 key={`meat-${catalog.generalInfo.meatCheeseExtraCents}`}
                 type="text"
+                maxLength={10}
                 defaultValue={(catalog.generalInfo.meatCheeseExtraCents / 100)
                   .toFixed(2)
                   .replace('.', ',')}
                 onBlur={(e) => {
                   const c = parseEurosToCents(e.target.value);
-                  if (c !== null) {
+                  if (c !== null && c <= 5000) {
                     onChange({
                       ...catalog,
                       generalInfo: { ...catalog.generalInfo, meatCheeseExtraCents: c },
                     });
+                  } else {
+                    e.currentTarget.value = (catalog.generalInfo.meatCheeseExtraCents / 100)
+                      .toFixed(2)
+                      .replace('.', ',');
                   }
                 }}
                 className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold"
@@ -609,39 +668,50 @@ export function PizzasTab({
               <input
                 key={`other-${catalog.generalInfo.otherExtraCents}`}
                 type="text"
+                maxLength={10}
                 defaultValue={(catalog.generalInfo.otherExtraCents / 100)
                   .toFixed(2)
                   .replace('.', ',')}
                 onBlur={(e) => {
                   const c = parseEurosToCents(e.target.value);
-                  if (c !== null) {
+                  if (c !== null && c <= 5000) {
                     onChange({
                       ...catalog,
                       generalInfo: { ...catalog.generalInfo, otherExtraCents: c },
                     });
+                  } else {
+                    e.currentTarget.value = (catalog.generalInfo.otherExtraCents / 100)
+                      .toFixed(2)
+                      .replace('.', ',');
                   }
                 }}
                 className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold uppercase text-stone-500 mb-1">
+              <label
+                htmlFor="pizza-diameter-cm"
+                className="block text-xs font-bold uppercase text-stone-500 mb-1"
+              >
                 Diamètre (cm)
               </label>
               <input
-                type="number"
-                min={15}
-                max={60}
-                value={catalog.generalInfo.pizzaDiameterCm}
-                onChange={(e) =>
-                  onChange({
-                    ...catalog,
-                    generalInfo: {
-                      ...catalog.generalInfo,
-                      pizzaDiameterCm: Number(e.target.value) || 33,
-                    },
-                  })
-                }
+                id="pizza-diameter-cm"
+                type="text"
+                inputMode="numeric"
+                maxLength={3}
+                value={diameterDraft}
+                onChange={(e) => {
+                  const next = e.target.value.replace(/[^\d]/g, '');
+                  setDiameterDraft(next);
+                  if (diameterTimerRef.current !== null) {
+                    window.clearTimeout(diameterTimerRef.current);
+                  }
+                  diameterTimerRef.current = window.setTimeout(() => {
+                    commitDiameter(next);
+                  }, 2000);
+                }}
+                onBlur={(e) => commitDiameter(e.currentTarget.value)}
                 className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold"
               />
             </div>
@@ -697,6 +767,7 @@ export function PizzasTab({
                 >
                   <input
                     type="text"
+                    maxLength={80}
                     value={tray.name}
                     onChange={(e) =>
                       onChange({
@@ -716,10 +787,11 @@ export function PizzasTab({
                   <input
                     key={`${tray.id}-${tray.priceCents}`}
                     type="text"
+                    maxLength={10}
                     defaultValue={(tray.priceCents / 100).toFixed(2).replace('.', ',')}
                     onBlur={(e) => {
-                      const c = parseEurosToCents(e.target.value);
-                      if (c !== null) {
+                      const c = parseEurosToCents(e.currentTarget.value);
+                      if (c !== null && c >= 100 && c <= 50000) {
                         onChange({
                           ...catalog,
                           generalInfo: {
@@ -731,6 +803,11 @@ export function PizzasTab({
                             },
                           },
                         });
+                      } else {
+                        e.currentTarget.value = (tray.priceCents / 100).toFixed(2).replace('.', ',');
+                        window.alert(
+                          'Prix de plaque invalide : saisissez un montant entre 1,00 € et 500,00 €.'
+                        );
                       }
                     }}
                     className="w-20 rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm font-bold text-right"
@@ -802,6 +879,7 @@ export function PizzasTab({
                 <input
                   type="text"
                   required
+                  maxLength={10}
                   value={priceInput}
                   onChange={(e) => setPriceInput(e.target.value)}
                   className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm font-black"

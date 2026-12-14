@@ -56,7 +56,7 @@ function defaultFutureTimestampMs(): number {
   return d.getTime();
 }
 
-function AdminDashboard({ user }: { user: User }) {
+export function AdminDashboard({ user }: { user: User }) {
   const [activeTab, setActiveTab] = useState<AdminTabId>('pizzas');
   const [releases, setReleases] = useState<CatalogReleaseRecord[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
@@ -78,7 +78,11 @@ function AdminDashboard({ user }: { user: User }) {
     setLoadError(null);
     try {
       // Nettoie également les anciens backups si une modification programmée est entrée en vigueur entre-temps
-      await pruneExcessBackupsAdmin();
+      try {
+        await pruneExcessBackupsAdmin();
+      } catch (pruneErr) {
+        console.warn('[PizzAJo] Nettoyage automatique des backups ignoré au chargement :', pruneErr);
+      }
       const [rels, notices] = await Promise.all([
         fetchAllCatalogReleasesAdmin(),
         fetchAllAnnouncementsAdmin(),
@@ -115,6 +119,17 @@ function AdminDashboard({ user }: { user: User }) {
 
   const diff = useMemo(() => diffCatalogs(baseCatalog, draftCatalog), [baseCatalog, draftCatalog]);
   const isInitialSeedNeeded = releases.length === 0;
+
+  useEffect(() => {
+    const hasPendingDraft = diff.hasChanges || restoredFromVersion > 0;
+    if (!hasPendingDraft) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [diff.hasChanges, restoredFromVersion]);
 
   const nextVersionNumber = useMemo(
     () => releases.reduce((max, r) => Math.max(max, r.versionNumber), 0) + 1,
@@ -506,7 +521,7 @@ function AdminDashboard({ user }: { user: User }) {
   );
 }
 
-function AdminRoot() {
+export function AdminRoot() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
@@ -533,8 +548,11 @@ function AdminRoot() {
   return <AdminDashboard user={user} />;
 }
 
-createRoot(document.getElementById('admin-root')!).render(
-  <StrictMode>
-    <AdminRoot />
-  </StrictMode>
-);
+const adminRootEl = document.getElementById('admin-root');
+if (adminRootEl) {
+  createRoot(adminRootEl).render(
+    <StrictMode>
+      <AdminRoot />
+    </StrictMode>
+  );
+}

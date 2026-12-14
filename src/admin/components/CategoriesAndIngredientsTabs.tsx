@@ -141,7 +141,7 @@ export function CategoriesTab({
           <input
             type="text"
             required
-            maxLength={60}
+            maxLength={80}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="ex : Les Éphémères d’Été"
@@ -251,6 +251,7 @@ export function CategoriesTab({
                 <div className="flex-1 grid gap-2 sm:grid-cols-2">
                   <input
                     type="text"
+                    maxLength={80}
                     value={cat.name}
                     onChange={(e) =>
                       onChange({
@@ -275,6 +276,7 @@ export function CategoriesTab({
                   />
                   <input
                     type="text"
+                    maxLength={140}
                     value={cat.description}
                     placeholder="Description optionnelle…"
                     onChange={(e) =>
@@ -416,7 +418,7 @@ export function IngredientsTab({
           <input
             type="text"
             required
-            maxLength={60}
+            maxLength={80}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="ex : Burrata, Roquette…"
@@ -480,6 +482,7 @@ export function IngredientsTab({
               <div className="flex flex-wrap items-center gap-2.5">
                 <input
                   type="text"
+                  maxLength={80}
                   value={ing.name}
                   onChange={(e) =>
                     onChange({

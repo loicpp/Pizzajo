@@ -16,7 +16,7 @@ import {
 } from '../../shared/firebaseAdmin';
 import { cloneCatalog } from '../../shared/scheduleUtils';
 import type { CatalogData, CatalogReleaseRecord } from '../../shared/types';
-import { validateCatalogBeforeSave } from '../../shared/validation';
+import { sanitizeCatalogData, validateCatalogBeforeSave } from '../../shared/validation';
 
 export function BackupsAndScheduleTab({
   releases,
@@ -31,6 +31,7 @@ export function BackupsAndScheduleTab({
 }) {
   const [inspectReleaseId, setInspectReleaseId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const nowMs = Date.now();
   const scheduledReleases = releases.filter(
@@ -51,12 +52,17 @@ export function BackupsAndScheduleTab({
       return;
     }
     setBusyId(rel.id);
+    setActionError(null);
     try {
       await updateReleaseStatusOrScheduleAdmin({
         release: rel,
         newStatus: 'cancelled',
       });
       await onReloadReleases();
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof Error ? err.message : 'Erreur lors de l’annulation de la programmation.'
+      );
     } finally {
       setBusyId(null);
     }
@@ -76,13 +82,18 @@ export function BackupsAndScheduleTab({
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as CatalogData;
-        const err = validateCatalogBeforeSave(parsed);
+        const parsed = JSON.parse(String(reader.result)) as Partial<CatalogData>;
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.pizzas)) {
+          window.alert('Fichier JSON invalide : structure de catalogue manquante.');
+          return;
+        }
+        const sanitized = sanitizeCatalogData(parsed);
+        const err = validateCatalogBeforeSave(sanitized);
         if (err) {
           window.alert(`Fichier JSON invalide : ${err}`);
           return;
         }
-        onLoadCatalogIntoDraft(cloneCatalog(parsed), 0);
+        onLoadCatalogIntoDraft(cloneCatalog(sanitized), 0);
         window.alert(
           'Sauvegarde JSON chargée dans votre brouillon ! Vérifiez l’aperçu des modifications en bas d’écran puis cliquez sur Publier.'
         );
@@ -95,6 +106,11 @@ export function BackupsAndScheduleTab({
 
   return (
     <div className="space-y-6">
+      {actionError && (
+        <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-medium text-red-700">
+          {actionError}
+        </div>
+      )}
       {/* Export / Import local de secours */}
       <div className="rounded-2xl bg-white border border-stone-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -305,9 +321,16 @@ export function BackupsAndScheduleTab({
                                 return;
                               }
                               setBusyId(rel.id);
+                              setActionError(null);
                               try {
                                 await deleteCatalogReleaseAdmin(rel.id);
                                 await onReloadReleases();
+                              } catch (err: unknown) {
+                                setActionError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Erreur lors de la suppression de la sauvegarde.'
+                                );
                               } finally {
                                 setBusyId(null);
                               }

@@ -20,6 +20,8 @@ import {
 import {
   addDaysToDateStr,
   computeEffectiveWindowMs,
+  detectAnnouncementConflicts,
+  detectDraftConflicts,
   formatDateStrShortFrench,
   getParisTodayDateStr,
   renderAnnouncementInputAsBanner,
@@ -95,6 +97,7 @@ function AnnouncementEditorWithPreview({
   onCancel,
   saving,
   error,
+  conflictWarnings = [],
   submitLabel,
   fixedLayout = false,
 }: {
@@ -104,6 +107,7 @@ function AnnouncementEditorWithPreview({
   onCancel?: () => void;
   saving: boolean;
   error: string | null;
+  conflictWarnings?: string[];
   submitLabel: string;
   fixedLayout?: boolean;
 }) {
@@ -126,6 +130,20 @@ function AnnouncementEditorWithPreview({
           {error && (
             <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-sm font-medium text-red-700">
               {error}
+            </div>
+          )}
+
+          {conflictWarnings.length > 0 && (
+            <div className="rounded-xl bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs font-medium text-amber-900 space-y-1">
+              <p className="font-extrabold flex items-center gap-1.5">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                Incohérence détectée avec un message existant :
+              </p>
+              <ul className="list-disc pl-5 space-y-0.5">
+                {conflictWarnings.map((w, idx) => (
+                  <li key={idx}>{w}</li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -402,6 +420,8 @@ export function AnnouncementsTab({
   const [inlineDraft, setInlineDraft] = useState<AnnouncementInput | null>(null);
   const [inlineSaving, setInlineSaving] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
   const openAddModal = () => {
     setSelectedKind('closure');
@@ -457,11 +477,20 @@ export function AnnouncementsTab({
 
   const handleDelete = async (item: AnnouncementRecord) => {
     if (!window.confirm('Supprimer ce message de statut ?')) return;
-    await deleteAnnouncementAdmin(item.id);
-    await onReload();
+    setDeletingId(item.id);
+    setListError(null);
+    try {
+      await deleteAnnouncementAdmin(item.id);
+      await onReload();
+    } catch (err: unknown) {
+      setListError(err instanceof Error ? err.message : 'Erreur lors de la suppression.');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const todayStr = getParisTodayDateStr();
+  const listConflicts = detectAnnouncementConflicts(announcements);
 
   return (
     <div className="space-y-6">
@@ -487,6 +516,26 @@ export function AnnouncementsTab({
             Ajouter
           </button>
         </div>
+
+        {listError && (
+          <div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-sm font-medium text-red-700">
+            {listError}
+          </div>
+        )}
+
+        {listConflicts.length > 0 && (
+          <div className="mb-4 rounded-xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs font-medium text-amber-950 space-y-1">
+            <p className="font-extrabold flex items-center gap-1.5">
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+              Incohérences détectées entre vos messages ({listConflicts.length}) :
+            </p>
+            <ul className="list-disc pl-5 space-y-0.5">
+              {listConflicts.map((c, idx) => (
+                <li key={idx}>{c.message}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {announcements.length === 0 ? (
           <p className="text-sm text-stone-500 py-3">
@@ -530,6 +579,7 @@ export function AnnouncementsTab({
                       }}
                       saving={inlineSaving}
                       error={inlineError}
+                      conflictWarnings={detectDraftConflicts(inlineDraft, announcements, item.id)}
                       submitLabel="Enregistrer"
                     />
                   </div>
@@ -600,8 +650,9 @@ export function AnnouncementsTab({
                     </button>
                     <button
                       type="button"
+                      disabled={deletingId === item.id}
                       onClick={() => void handleDelete(item)}
-                      className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-600 hover:bg-red-100"
+                      className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-600 hover:bg-red-100 disabled:opacity-50"
                       title="Supprimer"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -677,6 +728,7 @@ export function AnnouncementsTab({
                 onCancel={() => setIsAddModalOpen(false)}
                 saving={creating}
                 error={createError}
+                conflictWarnings={detectDraftConflicts(createDraft, announcements)}
                 submitLabel="Ajouter ce message"
                 fixedLayout
               />

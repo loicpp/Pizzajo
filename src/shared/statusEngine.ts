@@ -1,9 +1,11 @@
+import { formatHolidayHoursSummary, parseOpenHolidayEntry } from './scheduleUtils';
 import type {
   AnnouncementInput,
   AnnouncementRecord,
   CustomAnnouncementStyle,
   DistributorStatusMode,
   FrenchHolidayId,
+  TimeSlot,
 } from './types';
 
 export type BannerVisualTone = 'alert' | 'warning' | 'highlight' | 'positive' | 'info' | 'dark';
@@ -271,12 +273,24 @@ export function renderAnnouncementInputAsBanner(
   };
 }
 
+export interface UpcomingOpenHoliday {
+  id: FrenchHolidayId;
+  label: string;
+  dateStr: string;
+  isToday: boolean;
+  lunch: TimeSlot | null;
+  dinner: TimeSlot | null;
+}
+
 export interface EvaluatedLiveStatuses {
   banners: RenderedStatusBanner[];
   isPizzeriaExceptionallyClosedToday: boolean;
   activeClosureTitle: string;
   isOpenHolidayToday: boolean;
   openHolidayTodayLabel: string;
+  openHolidayTodayLunch: TimeSlot | null;
+  openHolidayTodayDinner: TimeSlot | null;
+  upcomingOpenHolidays: UpcomingOpenHoliday[];
   distributorStatusMode: DistributorStatusMode;
   distributorStatusText: string;
 }
@@ -337,8 +351,13 @@ export function evaluateLiveSiteStatuses(params: {
   // Jours fériés cochés comme ouverts : annonce automatique de J-10 jusqu'au jour J inclus
   let isOpenHolidayToday = false;
   let openHolidayTodayLabel = '';
+  let openHolidayTodayLunch: TimeSlot | null = null;
+  let openHolidayTodayDinner: TimeSlot | null = null;
+  const upcomingOpenHolidays: UpcomingOpenHoliday[] = [];
 
-  for (const holidayId of params.openHolidays ?? []) {
+  for (const rawHolidayEntry of params.openHolidays ?? []) {
+    const parsedHoliday = parseOpenHolidayEntry(rawHolidayEntry);
+    const holidayId = parsedHoliday.id;
     const { dateStr, shortLabel } = getNextOccurrenceForHoliday(holidayId, todayStr);
     const overlapsClosure = closureRanges.some(
       (r) => dateStr >= r.start && dateStr <= r.end
@@ -348,14 +367,29 @@ export function evaluateLiveSiteStatuses(params: {
     const announceStart = addDaysToDateStr(dateStr, -10);
     if (todayStr >= announceStart && todayStr <= dateStr) {
       const cleanTel = `tel:${params.phone.replace(/\s+/g, '')}`;
-      if (todayStr === dateStr) {
+      const hoursSummary = formatHolidayHoursSummary(parsedHoliday.lunch, parsedHoliday.dinner);
+      const hoursSuffix = hoursSummary ? ` (${hoursSummary})` : '';
+      const isToday = todayStr === dateStr;
+
+      upcomingOpenHolidays.push({
+        id: holidayId,
+        label: shortLabel,
+        dateStr,
+        isToday,
+        lunch: parsedHoliday.lunch,
+        dinner: parsedHoliday.dinner,
+      });
+
+      if (isToday) {
         isOpenHolidayToday = true;
         openHolidayTodayLabel = shortLabel;
+        openHolidayTodayLunch = parsedHoliday.lunch;
+        openHolidayTodayDinner = parsedHoliday.dinner;
         banners.push({
           id: `holiday-${holidayId}-${dateStr}`,
           tone: 'positive',
           title: `Ouvert aujourd’hui (${shortLabel})`,
-          message: `La Pizz’à Jo est ouverte en ce jour férié ! Commandes par téléphone au ${params.phone}.`,
+          message: `La Pizz’à Jo est ouverte en ce jour férié${hoursSuffix} ! Commandes par téléphone au ${params.phone}.`,
           ctaLabel: `Appeler le ${params.phone}`,
           ctaTarget: cleanTel,
           dismissible: true,
@@ -365,7 +399,7 @@ export function evaluateLiveSiteStatuses(params: {
           id: `holiday-${holidayId}-${dateStr}`,
           tone: 'positive',
           title: `Ouverture jour férié — ${shortLabel}`,
-          message: `La Pizz’à Jo sera ouverte le ${formatDateStrFrench(dateStr, true)} ! Pensez à réserver au ${params.phone}.`,
+          message: `La Pizz’à Jo sera ouverte le ${formatDateStrFrench(dateStr, true)}${hoursSuffix} ! Pensez à réserver au ${params.phone}.`,
           ctaLabel: 'Voir nos horaires',
           ctaTarget: '#horaires',
           dismissible: true,
@@ -374,13 +408,111 @@ export function evaluateLiveSiteStatuses(params: {
     }
   }
 
+  upcomingOpenHolidays.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+
   return {
     banners,
     isPizzeriaExceptionallyClosedToday,
     activeClosureTitle,
     isOpenHolidayToday,
     openHolidayTodayLabel,
+    openHolidayTodayLunch,
+    openHolidayTodayDinner,
+    upcomingOpenHolidays,
     distributorStatusMode,
     distributorStatusText,
   };
+}
+
+export interface AnnouncementConflict {
+  idA: string;
+  idB: string;
+  message: string;
+}
+
+function datesOverlap(aStart: string, aEnd: string, bStart: string, bEnd: string): boolean {
+  return aStart <= bEnd && bStart <= aEnd;
+}
+
+function formatPeriodShort(startDate: string, endDate: string): string {
+  return startDate === endDate
+    ? `le ${formatDateStrShortFrench(startDate)}`
+    : `du ${formatDateStrShortFrench(startDate)} au ${formatDateStrShortFrench(endDate)}`;
+}
+
+function checkPairConflict(
+  a: AnnouncementInput & { id?: string },
+  b: AnnouncementInput & { id?: string }
+): string | null {
+  if (!a.startDate || !a.endDate || !b.startDate || !b.endDate) return null;
+  if (!datesOverlap(a.startDate, a.endDate, b.startDate, b.endDate)) return null;
+
+  const periodA = formatPeriodShort(a.startDate, a.endDate);
+  const periodB = formatPeriodShort(b.startDate, b.endDate);
+
+  if (a.kind === 'closure' && b.kind === 'closure') {
+    return `Chevauchement de fermetures exceptionnelles (${periodA} et ${periodB}).`;
+  }
+
+  if (a.kind === 'distributor_state' && b.kind === 'distributor_state') {
+    if (a.distributorState !== b.distributorState) {
+      return `États du distributeur contradictoires sur des dates communes (${periodA} : ${
+        a.distributorState === 'maintenance' ? 'maintenance' : 'disponible'
+      } vs ${periodB} : ${b.distributorState === 'maintenance' ? 'maintenance' : 'disponible'}).`;
+    }
+    return `Chevauchement de deux messages sur l’état du distributeur (${periodA} et ${periodB}).`;
+  }
+
+  const closure = a.kind === 'closure' ? a : b.kind === 'closure' ? b : null;
+  const dist = a.kind === 'distributor_state' ? a : b.kind === 'distributor_state' ? b : null;
+  if (closure && dist && closure.redirectToDistributor && dist.distributorState === 'maintenance') {
+    return `Incohérence : une fermeture redirige vers le distributeur 24h/24 (${formatPeriodShort(
+      closure.startDate,
+      closure.endDate
+    )}) alors que le distributeur est marqué en maintenance (${formatPeriodShort(
+      dist.startDate,
+      dist.endDate
+    )}).`;
+  }
+
+  return null;
+}
+
+/**
+ * Détecte les chevauchements et contradictions entre messages de statut enregistrés.
+ */
+export function detectAnnouncementConflicts(
+  announcements: AnnouncementRecord[]
+): AnnouncementConflict[] {
+  const conflicts: AnnouncementConflict[] = [];
+  for (let i = 0; i < announcements.length; i++) {
+    for (let j = i + 1; j < announcements.length; j++) {
+      const msg = checkPairConflict(announcements[i], announcements[j]);
+      if (msg) {
+        conflicts.push({
+          idA: announcements[i].id,
+          idB: announcements[j].id,
+          message: msg,
+        });
+      }
+    }
+  }
+  return conflicts;
+}
+
+/**
+ * Détecte les conflits potentiels entre un brouillon en cours d'édition et les messages existants.
+ */
+export function detectDraftConflicts(
+  draft: AnnouncementInput,
+  existing: AnnouncementRecord[],
+  ignoreId?: string
+): string[] {
+  const warnings: string[] = [];
+  for (const item of existing) {
+    if (ignoreId && item.id === ignoreId) continue;
+    const msg = checkPairConflict(draft, item);
+    if (msg) warnings.push(msg);
+  }
+  return warnings;
 }

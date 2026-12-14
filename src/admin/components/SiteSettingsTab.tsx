@@ -1,10 +1,14 @@
 import {
+  parseOpenHolidayEntry,
+  serializeOpenHolidayEntry,
+} from '../../shared/scheduleUtils';
+import {
   FRENCH_HOLIDAYS,
   formatDateStrFrench,
   getNextOccurrenceForHoliday,
   getParisTodayDateStr,
 } from '../../shared/statusEngine';
-import type { CatalogData, DaySchedule, FrenchHolidayId } from '../../shared/types';
+import type { CatalogData, DaySchedule, FrenchHolidayId, TimeSlot } from '../../shared/types';
 import { DIRTY_ROW_CLASS } from './CategoriesAndIngredientsTabs';
 import { FrenchTimeSelect } from './FrenchDateTimeInputs';
 
@@ -32,15 +36,35 @@ export function SiteSettingsTab({
   };
 
   const toggleOpenHoliday = (holidayId: FrenchHolidayId) => {
-    const exists = openHolidays.includes(holidayId);
+    const exists = openHolidays.some((entry) => parseOpenHolidayEntry(entry).id === holidayId);
     const nextHolidays = exists
-      ? openHolidays.filter((h) => h !== holidayId)
-      : [...openHolidays, holidayId];
+      ? openHolidays.filter((entry) => parseOpenHolidayEntry(entry).id !== holidayId)
+      : [
+          ...openHolidays,
+          serializeOpenHolidayEntry(holidayId, null, { open: '18:00', close: '21:00' }) as FrenchHolidayId,
+        ];
     onChange({
       ...catalog,
       generalInfo: {
         ...catalog.generalInfo,
         openHolidays: nextHolidays,
+      },
+    });
+  };
+
+  const updateOpenHolidaySchedule = (
+    holidayId: FrenchHolidayId,
+    lunch: TimeSlot | null,
+    dinner: TimeSlot | null
+  ) => {
+    const serialized = serializeOpenHolidayEntry(holidayId, lunch, dinner) as FrenchHolidayId;
+    onChange({
+      ...catalog,
+      generalInfo: {
+        ...catalog.generalInfo,
+        openHolidays: openHolidays.map((entry) =>
+          parseOpenHolidayEntry(entry).id === holidayId ? serialized : entry
+        ),
       },
     });
   };
@@ -67,6 +91,10 @@ export function SiteSettingsTab({
           {schedule.map((day) => {
             const baseDay = baseInfo.schedule.find((d) => d.dayIndex === day.dayIndex);
             const isDayDirty = JSON.stringify(day) !== JSON.stringify(baseDay);
+            const hasInvalidHours =
+              !day.closed &&
+              ((day.lunch !== null && day.lunch.open >= day.lunch.close) ||
+                (day.dinner !== null && day.dinner.open >= day.dinner.close));
 
             return (
               <div
@@ -89,7 +117,8 @@ export function SiteSettingsTab({
                 </div>
 
                 {!day.closed && (
-                  <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <div className="flex flex-col items-start md:items-end gap-1.5">
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
                     {/* Créneau Midi */}
                     <div className="flex items-center gap-1.5">
                       <label className="inline-flex items-center gap-1 font-bold text-stone-600 cursor-pointer">
@@ -166,6 +195,12 @@ export function SiteSettingsTab({
                       )}
                     </div>
                   </div>
+                    {hasInvalidHours && (
+                      <p className="text-[11px] font-bold text-red-600">
+                        L’heure de fermeture doit être postérieure à l’heure d’ouverture.
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             );
@@ -186,36 +221,148 @@ export function SiteSettingsTab({
 
         <div className="divide-y divide-stone-100">
           {FRENCH_HOLIDAYS.map((holiday) => {
-            const checked = openHolidays.includes(holiday.id);
-            const wasChecked = (baseInfo.openHolidays ?? []).includes(holiday.id);
-            const isDirty = checked !== wasChecked;
+            const rawEntry = openHolidays.find(
+              (entry) => parseOpenHolidayEntry(entry).id === holiday.id
+            );
+            const checked = Boolean(rawEntry);
+            const parsedEntry = rawEntry
+              ? parseOpenHolidayEntry(rawEntry)
+              : { id: holiday.id, lunch: null, dinner: null, hasExplicitSchedule: false };
+            const baseRawEntry = (baseInfo.openHolidays ?? []).find(
+              (entry) => parseOpenHolidayEntry(entry).id === holiday.id
+            );
+            const isDirty = rawEntry !== baseRawEntry;
             const nextOcc = getNextOccurrenceForHoliday(holiday.id, todayStr);
+            const hasInvalidHolidayHours =
+              checked &&
+              ((parsedEntry.lunch !== null && parsedEntry.lunch.open >= parsedEntry.lunch.close) ||
+                (parsedEntry.dinner !== null &&
+                  parsedEntry.dinner.open >= parsedEntry.dinner.close));
 
             return (
-              <label
+              <div
                 key={holiday.id}
-                className={`py-3 px-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer transition ${
+                className={`py-3 px-5 sm:px-6 flex flex-col gap-2.5 transition ${
                   isDirty ? DIRTY_ROW_CLASS : 'bg-white hover:bg-stone-50/70'
                 }`}
               >
-                <span className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleOpenHoliday(holiday.id)}
-                    className="h-4 w-4 accent-emerald-600"
-                  />
-                  <span className="text-sm font-bold text-stone-900">{holiday.label}</span>
-                  {checked && (
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                      Ouvert • Annonce auto J-10
-                    </span>
-                  )}
-                </span>
-                <span className="text-xs text-stone-500 pl-7 sm:pl-0">
-                  Prochaine date : {formatDateStrFrench(nextOcc.dateStr, true)}
-                </span>
-              </label>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleOpenHoliday(holiday.id)}
+                      className="h-4 w-4 accent-emerald-600"
+                    />
+                    <span className="text-sm font-bold text-stone-900">{holiday.label}</span>
+                    {checked && (
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                        Ouvert • Annonce auto J-10
+                      </span>
+                    )}
+                  </label>
+                  <span className="text-xs text-stone-500 pl-7 sm:pl-0">
+                    Prochaine date : {formatDateStrFrench(nextOcc.dateStr, true)}
+                  </span>
+                </div>
+
+                {checked && (
+                  <div className="pl-7 flex flex-col gap-1.5">
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <div className="flex items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1 font-bold text-stone-600 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={parsedEntry.lunch !== null}
+                            onChange={(e) =>
+                              updateOpenHolidaySchedule(
+                                holiday.id,
+                                e.target.checked ? { open: '11:00', close: '13:00' } : null,
+                                parsedEntry.dinner
+                              )
+                            }
+                            className="accent-emerald-600"
+                          />
+                          Midi :
+                        </label>
+                        {parsedEntry.lunch && (
+                          <>
+                            <FrenchTimeSelect
+                              value={parsedEntry.lunch.open}
+                              onChange={(val) =>
+                                updateOpenHolidaySchedule(
+                                  holiday.id,
+                                  { ...parsedEntry.lunch!, open: val },
+                                  parsedEntry.dinner
+                                )
+                              }
+                            />
+                            <span className="text-stone-400">→</span>
+                            <FrenchTimeSelect
+                              value={parsedEntry.lunch.close}
+                              onChange={(val) =>
+                                updateOpenHolidaySchedule(
+                                  holiday.id,
+                                  { ...parsedEntry.lunch!, close: val },
+                                  parsedEntry.dinner
+                                )
+                              }
+                            />
+                          </>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1 font-bold text-stone-600 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={parsedEntry.dinner !== null}
+                            onChange={(e) =>
+                              updateOpenHolidaySchedule(
+                                holiday.id,
+                                parsedEntry.lunch,
+                                e.target.checked ? { open: '18:00', close: '21:00' } : null
+                              )
+                            }
+                            className="accent-emerald-600"
+                          />
+                          Soir :
+                        </label>
+                        {parsedEntry.dinner && (
+                          <>
+                            <FrenchTimeSelect
+                              value={parsedEntry.dinner.open}
+                              onChange={(val) =>
+                                updateOpenHolidaySchedule(
+                                  holiday.id,
+                                  parsedEntry.lunch,
+                                  { ...parsedEntry.dinner!, open: val }
+                                )
+                              }
+                            />
+                            <span className="text-stone-400">→</span>
+                            <FrenchTimeSelect
+                              value={parsedEntry.dinner.close}
+                              onChange={(val) =>
+                                updateOpenHolidaySchedule(
+                                  holiday.id,
+                                  parsedEntry.lunch,
+                                  { ...parsedEntry.dinner!, close: val }
+                                )
+                              }
+                            />
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {hasInvalidHolidayHours && (
+                      <p className="text-[11px] font-bold text-red-600">
+                        L’heure de fermeture doit être postérieure à l’heure d’ouverture.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -228,6 +375,11 @@ export function SiteSettingsTab({
         }`}
       >
         <h3 className="text-base font-extrabold text-stone-900">Coordonnées de Contact</h3>
+        {(!contact.phone.trim() || !contact.addressLine1.trim() || !contact.addressLine2.trim()) && (
+          <p className="text-xs font-bold text-red-600">
+            Tous les champs de contact sont requis pour pouvoir publier.
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label className="block text-xs font-bold uppercase text-stone-500 mb-1">
@@ -235,6 +387,7 @@ export function SiteSettingsTab({
             </label>
             <input
               type="text"
+              maxLength={40}
               value={contact.phone}
               onChange={(e) =>
                 onChange({
@@ -254,6 +407,7 @@ export function SiteSettingsTab({
             </label>
             <input
               type="text"
+              maxLength={160}
               value={contact.addressLine1}
               onChange={(e) =>
                 onChange({
@@ -273,6 +427,7 @@ export function SiteSettingsTab({
             </label>
             <input
               type="text"
+              maxLength={160}
               value={contact.addressLine2}
               onChange={(e) =>
                 onChange({

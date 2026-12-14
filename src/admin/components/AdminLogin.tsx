@@ -63,6 +63,7 @@ export function AdminLogin() {
                 id="admin-email"
                 type="email"
                 required
+                maxLength={120}
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -81,6 +82,7 @@ export function AdminLogin() {
                 id="admin-password"
                 type="password"
                 required
+                maxLength={128}
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

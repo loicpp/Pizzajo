@@ -1,4 +1,5 @@
 import { DEFAULT_CATALOG } from './defaultCatalog';
+import { parseOpenHolidayEntry } from './scheduleUtils';
 import type {
   AnnouncementInput,
   CatalogData,
@@ -145,6 +146,9 @@ export function validateCatalogBeforeSave(catalog: CatalogData): string | null {
     if (!cat.name.trim() || cat.name.length > 80) {
       return `Nom de catégorie invalide : "${cat.name}".`;
     }
+    if (cat.description.length > 140) {
+      return `La description de la catégorie "${cat.name}" dépasse 140 caractères.`;
+    }
   }
 
   for (const ing of catalog.ingredients) {
@@ -164,10 +168,65 @@ export function validateCatalogBeforeSave(catalog: CatalogData): string | null {
     if (pizza.priceCents < 100 || pizza.priceCents > 15000) {
       return `Le prix de la pizza "${pizza.name}" doit être compris entre 1,00 € et 150,00 €.`;
     }
+    if (pizza.badge.length > 35) {
+      return `Le badge de la pizza "${pizza.name}" dépasse 35 caractères.`;
+    }
+    if (pizza.customIngredientsNote.length > 140) {
+      return `La précision sur la recette de "${pizza.name}" dépasse 140 caractères.`;
+    }
+  }
+
+  if (
+    !Number.isFinite(catalog.generalInfo.pizzaDiameterCm) ||
+    catalog.generalInfo.pizzaDiameterCm < 15 ||
+    catalog.generalInfo.pizzaDiameterCm > 60
+  ) {
+    return 'Le diamètre des pizzas doit être compris entre 15 et 60 cm.';
+  }
+
+  if (
+    catalog.generalInfo.meatCheeseExtraCents < 0 ||
+    catalog.generalInfo.meatCheeseExtraCents > 5000 ||
+    catalog.generalInfo.otherExtraCents < 0 ||
+    catalog.generalInfo.otherExtraCents > 5000
+  ) {
+    return 'Le prix des suppléments doit être compris entre 0,00 € et 50,00 €.';
+  }
+
+  if (catalog.generalInfo.traysInfo.items.length > 20) {
+    return 'Le nombre de plaques apéritives est limité à 20.';
+  }
+  for (const tray of catalog.generalInfo.traysInfo.items) {
+    if (!tray.name.trim() || tray.name.length > 80) {
+      return `Nom de plaque invalide : "${tray.name}".`;
+    }
   }
 
   if (catalog.generalInfo.schedule.length !== 7) {
     return 'La grille horaire doit comporter exactement les 7 jours de la semaine.';
+  }
+
+  const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+  for (const day of catalog.generalInfo.schedule) {
+    if (day.closed) continue;
+    if (day.lunch) {
+      if (!timeRegex.test(day.lunch.open) || !timeRegex.test(day.lunch.close) || day.lunch.open >= day.lunch.close) {
+        return `Horaires du midi invalides pour ${day.dayName} (${day.lunch.open} → ${day.lunch.close}).`;
+      }
+    }
+    if (day.dinner) {
+      if (!timeRegex.test(day.dinner.open) || !timeRegex.test(day.dinner.close) || day.dinner.open >= day.dinner.close) {
+        return `Horaires du soir invalides pour ${day.dayName} (${day.dinner.open} → ${day.dinner.close}).`;
+      }
+    }
+  }
+
+  const { contact } = catalog.generalInfo;
+  if (!contact.phone.trim() || !contact.addressLine1.trim() || !contact.addressLine2.trim()) {
+    return 'Les coordonnées de contact (téléphone, rue, code postal/ville) ne peuvent pas être vides.';
+  }
+  if (contact.phone.length > 40 || contact.addressLine1.length > 160 || contact.addressLine2.length > 160) {
+    return 'Les coordonnées de contact dépassent la longueur maximale autorisée.';
   }
 
   if (
@@ -175,6 +234,28 @@ export function validateCatalogBeforeSave(catalog: CatalogData): string | null {
     catalog.generalInfo.openHolidays.length > 15
   ) {
     return 'Liste des jours fériés invalide.';
+  }
+
+  for (const rawEntry of catalog.generalInfo.openHolidays) {
+    const parsed = parseOpenHolidayEntry(rawEntry);
+    if (parsed.lunch) {
+      if (
+        !timeRegex.test(parsed.lunch.open) ||
+        !timeRegex.test(parsed.lunch.close) ||
+        parsed.lunch.open >= parsed.lunch.close
+      ) {
+        return `Horaires du midi invalides pour le jour férié "${parsed.id}".`;
+      }
+    }
+    if (parsed.dinner) {
+      if (
+        !timeRegex.test(parsed.dinner.open) ||
+        !timeRegex.test(parsed.dinner.close) ||
+        parsed.dinner.open >= parsed.dinner.close
+      ) {
+        return `Horaires du soir invalides pour le jour férié "${parsed.id}".`;
+      }
+    }
   }
 
   return null;
