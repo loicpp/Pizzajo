@@ -1,0 +1,229 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: catalog_releases/{releaseId}
+//   - versionNumber: int (required, 1..1000000, immutable)
+//   - status: string (required, 'published' | 'cancelled' | 'archived')
+//   - effectiveAt: timestamp (required)
+//   - createdAt: timestamp (required, recent on create, immutable)
+//   - updatedAt: timestamp (required, recent)
+//   - createdByUid: string (required, == request.auth.uid, immutable)
+//   - changeSummary: string (required, 1..300 chars, immutable)
+//   - restoredFromVersion: int (required, 0..1000000, immutable)
+//   - catalog: map (required, strict schema & bounded lists, immutable)
+//
+// Collection: announcements/{announcementId}
+//   - kind: string (required, 'closure' | 'distributor_state' | 'custom_info')
+//   - startDate: string (required, YYYY-MM-DD)
+//   - endDate: string (required, YYYY-MM-DD, >= startDate)
+//   - redirectToDistributor: bool (required)
+//   - announceDaysBefore: int (required, 0..10)
+//   - distributorState: string (required, '' | 'maintenance' | 'available_notice')
+//   - style: string (required, 'info' | 'highlight' | 'warning' | 'positive')
+//   - title: string (required, 0..35 chars; 1..35 when kind == 'custom_info')
+//   - message: string (required, 0..250 chars; 1..250 when kind == 'custom_info')
+//   - startsAt: timestamp (required)
+//   - endsAt: timestamp (required, > startsAt)
+//   - createdAt: timestamp (required, recent on create, immutable)
+//   - updatedAt: timestamp (required, recent)
+//   - createdByUid: string (required, == request.auth.uid, immutable)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // All users registered in Firebase Authentication are admins.
+    // IMPORTANT: Disable public User Sign-Up in Firebase Auth Console
+    // (Authentication > Settings > User actions > Disable Create/Sign-up)
+    // so only accounts created by the owner in Firebase Console exist.
+    function isAdmin() {
+      return isAuthenticated();
+    }
+
+    function isRecent(time) {
+      return time is timestamp &&
+             (time == request.time ||
+              (time > request.time - duration.value(30, 'm') &&
+               time <= request.time + duration.value(30, 'm')));
+    }
+
+    function validStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validNumRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isDateOnlyStr(val) {
+      return val is string && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidGeneralInfo(info) {
+      let allowed = [
+        'pizzaDiameterCm', 'cheeseBlendText', 'meatCheeseExtraCents',
+        'otherExtraCents', 'traysInfo', 'schedule', 'openHolidays', 'contact'
+      ];
+      return info is map &&
+             info.keys().hasAll(allowed) &&
+             info.keys().hasOnly(allowed) &&
+             validNumRange(info.pizzaDiameterCm, 10, 60) &&
+             validStr(info.cheeseBlendText, 1, 300) &&
+             validNumRange(info.meatCheeseExtraCents, 0, 5000) &&
+             validNumRange(info.otherExtraCents, 0, 5000) &&
+             info.traysInfo is map &&
+             info.traysInfo.keys().hasOnly(['items']) &&
+             info.traysInfo.keys().hasAll(['items']) &&
+             info.traysInfo.items is list && info.traysInfo.items.size() <= 20 &&
+             info.schedule is list && info.schedule.size() == 7 &&
+             info.openHolidays is list && info.openHolidays.size() <= 15 &&
+             info.contact is map &&
+             info.contact.keys().hasOnly([
+               'phone', 'addressLine1', 'addressLine2',
+               'mapsEmbedUrl', 'mapsDirectionsUrl', 'googleReviewsUuid'
+             ]) &&
+             info.contact.keys().hasAll([
+               'phone', 'addressLine1', 'addressLine2',
+               'mapsEmbedUrl', 'mapsDirectionsUrl', 'googleReviewsUuid'
+             ]) &&
+             validStr(info.contact.phone, 4, 40) &&
+             validStr(info.contact.addressLine1, 2, 160) &&
+             validStr(info.contact.addressLine2, 2, 160) &&
+             validStr(info.contact.mapsEmbedUrl, 8, 1000) &&
+             info.contact.mapsEmbedUrl.matches('^https://.*') &&
+             validStr(info.contact.mapsDirectionsUrl, 8, 600) &&
+             info.contact.mapsDirectionsUrl.matches('^https://.*') &&
+             validStr(info.contact.googleReviewsUuid, 0, 100);
+    }
+
+    function isValidCatalogMap(catalog) {
+      return catalog is map &&
+             catalog.keys().hasOnly(['categories', 'ingredients', 'pizzas', 'generalInfo']) &&
+             catalog.keys().hasAll(['categories', 'ingredients', 'pizzas', 'generalInfo']) &&
+             catalog.categories is list &&
+             catalog.categories.size() >= 1 &&
+             catalog.categories.size() <= 30 &&
+             catalog.ingredients is list &&
+             catalog.ingredients.size() >= 1 &&
+             catalog.ingredients.size() <= 200 &&
+             catalog.pizzas is list &&
+             catalog.pizzas.size() >= 1 &&
+             catalog.pizzas.size() <= 150 &&
+             isValidGeneralInfo(catalog.generalInfo);
+    }
+
+    function isValidCatalogRelease(data) {
+      let allowed = [
+        'versionNumber', 'status', 'effectiveAt', 'createdAt', 'updatedAt',
+        'createdByUid', 'changeSummary', 'restoredFromVersion', 'catalog'
+      ];
+      return data.keys().hasOnly(allowed) &&
+             data.keys().hasAll(allowed) &&
+             validNumRange(data.versionNumber, 1, 1000000) &&
+             data.status in ['published', 'cancelled', 'archived'] &&
+             data.effectiveAt is timestamp &&
+             data.createdAt is timestamp &&
+             isRecent(data.updatedAt) &&
+             validStr(data.createdByUid, 1, 128) &&
+             validStr(data.changeSummary, 1, 300) &&
+             validNumRange(data.restoredFromVersion, 0, 1000000) &&
+             isValidCatalogMap(data.catalog);
+    }
+
+    function isValidAnnouncement(data) {
+      let allowed = [
+        'kind', 'startDate', 'endDate',
+        'redirectToDistributor', 'announceDaysBefore',
+        'distributorState', 'style', 'title', 'message',
+        'startsAt', 'endsAt', 'createdAt', 'updatedAt', 'createdByUid'
+      ];
+      return data.keys().hasOnly(allowed) &&
+             data.keys().hasAll(allowed) &&
+             data.kind in ['closure', 'distributor_state', 'custom_info'] &&
+             isDateOnlyStr(data.startDate) &&
+             isDateOnlyStr(data.endDate) &&
+             data.endDate >= data.startDate &&
+             data.redirectToDistributor is bool &&
+             validNumRange(data.announceDaysBefore, 0, 10) &&
+             data.distributorState in ['', 'maintenance', 'available_notice'] &&
+             data.style in ['info', 'highlight', 'warning', 'positive'] &&
+             validStr(data.title, 0, 35) &&
+             validStr(data.message, 0, 250) &&
+             (data.kind != 'custom_info' || (data.title.size() >= 1 && data.message.size() >= 1)) &&
+             (data.kind != 'distributor_state' || data.distributorState != '') &&
+             data.startsAt is timestamp &&
+             data.endsAt is timestamp &&
+             data.endsAt > data.startsAt &&
+             data.createdAt is timestamp &&
+             isRecent(data.updatedAt) &&
+             validStr(data.createdByUid, 1, 128);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /catalog_releases/{releaseId} {
+      allow read: if (
+        resource.data.status == 'published' &&
+        resource.data.effectiveAt <= request.time + duration.value(5, 'm')
+      ) || isAdmin();
+
+      allow create: if isAdmin() &&
+                    isValidCatalogRelease(request.resource.data) &&
+                    isRecent(request.resource.data.createdAt) &&
+                    request.resource.data.createdByUid == request.auth.uid;
+
+      allow update: if isAdmin() &&
+                    isValidCatalogRelease(request.resource.data) &&
+                    request.resource.data.catalog == resource.data.catalog &&
+                    request.resource.data.versionNumber == resource.data.versionNumber &&
+                    request.resource.data.createdAt == resource.data.createdAt &&
+                    request.resource.data.createdByUid == resource.data.createdByUid &&
+                    request.resource.data.changeSummary == resource.data.changeSummary &&
+                    request.resource.data.restoredFromVersion == resource.data.restoredFromVersion &&
+                    (
+                      request.resource.data.effectiveAt == resource.data.effectiveAt ||
+                      resource.data.effectiveAt > request.time
+                    );
+
+      allow delete: if isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if resource.data.startsAt <= request.time + duration.value(24, 'h') || isAdmin();
+
+      allow create: if isAdmin() &&
+                    isValidAnnouncement(request.resource.data) &&
+                    isRecent(request.resource.data.createdAt) &&
+                    request.resource.data.createdByUid == request.auth.uid;
+
+      allow update: if isAdmin() &&
+                    isValidAnnouncement(request.resource.data) &&
+                    request.resource.data.createdAt == resource.data.createdAt &&
+                    request.resource.data.createdByUid == resource.data.createdByUid;
+
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

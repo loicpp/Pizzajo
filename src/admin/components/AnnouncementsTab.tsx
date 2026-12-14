@@ -1,0 +1,689 @@
+import { useState, type FormEvent } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Edit3,
+  Eye,
+  Info,
+  Megaphone,
+  Plus,
+  Store,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { StatusBannerStrip } from '../../public/components/AnnouncementsBar';
+import {
+  createAnnouncementAdmin,
+  deleteAnnouncementAdmin,
+  updateAnnouncementAdmin,
+} from '../../shared/firebaseAdmin';
+import {
+  addDaysToDateStr,
+  computeEffectiveWindowMs,
+  formatDateStrShortFrench,
+  getParisTodayDateStr,
+  renderAnnouncementInputAsBanner,
+} from '../../shared/statusEngine';
+import type {
+  AnnouncementInput,
+  AnnouncementKind,
+  AnnouncementRecord,
+  CustomAnnouncementStyle,
+  DistributorAnnouncementState,
+} from '../../shared/types';
+import {
+  CUSTOM_INFO_MESSAGE_MAX_LEN,
+  CUSTOM_INFO_TITLE_MAX_LEN,
+} from '../../shared/validation';
+import { FrenchDateOnlyPicker } from './FrenchDateTimeInputs';
+
+function createDefaultInput(kind: AnnouncementKind): AnnouncementInput {
+  const today = getParisTodayDateStr();
+  return {
+    kind,
+    startDate: today,
+    endDate: addDaysToDateStr(today, 2),
+    redirectToDistributor: true,
+    announceDaysBefore: 5,
+    distributorState: 'maintenance',
+    style: 'info',
+    title: '',
+    message: '',
+  };
+}
+
+function recordToInput(rec: AnnouncementRecord): AnnouncementInput {
+  return {
+    kind: rec.kind,
+    startDate: rec.startDate,
+    endDate: rec.endDate,
+    redirectToDistributor: rec.redirectToDistributor,
+    announceDaysBefore: rec.announceDaysBefore,
+    distributorState:
+      rec.distributorState === 'available_notice' ? 'available_notice' : 'maintenance',
+    style: rec.style || 'info',
+    title: rec.title,
+    message: rec.message,
+  };
+}
+
+const KIND_META: Record<
+  AnnouncementKind,
+  { label: string; desc: string; icon: typeof Info }
+> = {
+  closure: {
+    label: 'Fermeture exceptionnelle',
+    desc: 'Message automatique avec dates, préavis (0 à 10 jours avant) et redirection distributeur.',
+    icon: AlertTriangle,
+  },
+  distributor_state: {
+    label: 'État du distributeur',
+    desc: 'Indique une maintenance ou une information sur le distributeur 24h/24 sur une période donnée.',
+    icon: Store,
+  },
+  custom_info: {
+    label: 'Information libre',
+    desc: 'Bandeau personnalisé avec dates, style visuel, titre et texte.',
+    icon: Info,
+  },
+};
+
+function AnnouncementEditorWithPreview({
+  input,
+  onChange,
+  onSubmit,
+  onCancel,
+  saving,
+  error,
+  submitLabel,
+  fixedLayout = false,
+}: {
+  input: AnnouncementInput;
+  onChange: (next: AnnouncementInput) => void;
+  onSubmit: (e: FormEvent) => void;
+  onCancel?: () => void;
+  saving: boolean;
+  error: string | null;
+  submitLabel: string;
+  fixedLayout?: boolean;
+}) {
+  const activePreview = renderAnnouncementInputAsBanner('preview-active', input, 'active');
+  const preAnnouncePreview =
+    input.kind === 'closure' && input.announceDaysBefore > 0
+      ? renderAnnouncementInputAsBanner('preview-pre', input, 'pre_announce')
+      : null;
+
+  return (
+    <form
+      onSubmit={onSubmit}
+      className={`grid gap-6 lg:gap-8 lg:grid-cols-12 ${
+        fixedLayout ? 'items-stretch lg:h-full' : 'items-start'
+      }`}
+    >
+      {/* Colonne Gauche : Configuration */}
+      <div className="lg:col-span-7 flex flex-col justify-between gap-4">
+        <div className="space-y-5">
+          {error && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-sm font-medium text-red-700">
+              {error}
+            </div>
+          )}
+
+          {/* Dates en jours uniquement */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-bold uppercase text-stone-500 mb-1.5">
+                Date de début
+              </label>
+              <FrenchDateOnlyPicker
+                valueDateStr={input.startDate}
+                onChangeDateStr={(nextStart) =>
+                  onChange({
+                    ...input,
+                    startDate: nextStart,
+                    endDate: input.endDate < nextStart ? nextStart : input.endDate,
+                  })
+                }
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase text-stone-500 mb-1.5">
+                Date de fin (incluse)
+              </label>
+              <FrenchDateOnlyPicker
+                valueDateStr={input.endDate}
+                onChangeDateStr={(nextEnd) => onChange({ ...input, endDate: nextEnd })}
+              />
+            </div>
+          </div>
+
+          {/* Options selon le type (hauteur minimale fixe en modale pour éviter tout saut visuel) */}
+          <div className={fixedLayout ? 'sm:min-h-[240px]' : ''}>
+            {input.kind === 'closure' && (
+              <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4 space-y-4">
+                <label className="flex items-start gap-2.5 text-sm font-semibold text-stone-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={input.redirectToDistributor}
+                    onChange={(e) =>
+                      onChange({ ...input, redirectToDistributor: e.target.checked })
+                    }
+                    className="mt-0.5 h-4 w-4 accent-red-600"
+                  />
+                  <span>
+                    Redirection distributeur (précise que le distributeur 24h/24 juste à côté reste ouvert)
+                  </span>
+                </label>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-stone-600 mb-1.5">
+                    Annoncer avant la fermeture (entre 0 et 10 jours)
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <select
+                      value={input.announceDaysBefore}
+                      onChange={(e) =>
+                        onChange({
+                          ...input,
+                          announceDaysBefore: Number.parseInt(e.target.value, 10),
+                        })
+                      }
+                      className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-bold text-stone-900"
+                    >
+                      {Array.from({ length: 11 }, (_, d) => (
+                        <option key={d} value={d}>
+                          {d === 0
+                            ? '0 jour (afficher uniquement pendant la fermeture)'
+                            : `${d} ${d === 1 ? 'jour' : 'jours'} avant la date de début`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="text-xs text-stone-500 mt-1.5 min-h-[16px]">
+                    {input.announceDaysBefore > 0 ? (
+                      <>
+                        Le préavis s’affichera automatiquement dès le{' '}
+                        <strong>
+                          {formatDateStrShortFrench(
+                            addDaysToDateStr(input.startDate, -input.announceDaysBefore)
+                          )}
+                        </strong>
+                        .
+                      </>
+                    ) : (
+                      'Aucun préavis : le message ne sera visible qu’à partir du jour de fermeture.'
+                    )}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {input.kind === 'distributor_state' && (
+              <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4">
+                <label className="block text-xs font-bold uppercase text-stone-600 mb-1.5">
+                  État du distributeur sur cette période
+                </label>
+                <select
+                  value={input.distributorState || 'maintenance'}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      distributorState: e.target.value as DistributorAnnouncementState,
+                    })
+                  }
+                  className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm font-bold text-stone-900"
+                >
+                  <option value="maintenance">🔴 En maintenance / Temporairement indisponible</option>
+                  <option value="available_notice">🟢 Fraîchement réapprovisionné</option>
+                </select>
+              </div>
+            )}
+
+            {input.kind === 'custom_info' && (
+              <div className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2 items-start">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">
+                      Style visuel
+                    </label>
+                    <select
+                      value={input.style}
+                      onChange={(e) =>
+                        onChange({ ...input, style: e.target.value as CustomAnnouncementStyle })
+                      }
+                      className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-semibold"
+                    >
+                      <option value="info">⚫ Ardoise (Information)</option>
+                      <option value="highlight">🟠 Orange (Nouveauté / Mise en avant)</option>
+                      <option value="warning">🔴 Rouge (Important / Alerte)</option>
+                      <option value="positive">🟢 Vert (Événement / Bonne nouvelle)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">
+                      Titre *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={CUSTOM_INFO_TITLE_MAX_LEN}
+                      value={input.title}
+                      onChange={(e) =>
+                        onChange({
+                          ...input,
+                          title: e.target.value.slice(0, CUSTOM_INFO_TITLE_MAX_LEN),
+                        })
+                      }
+                      className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-bold"
+                    />
+                    <div
+                      className={`mt-1 text-right text-[11px] font-semibold tabular-nums ${
+                        input.title.length >= CUSTOM_INFO_TITLE_MAX_LEN
+                          ? 'text-red-600'
+                          : 'text-stone-400'
+                      }`}
+                    >
+                      {input.title.length} / {CUSTOM_INFO_TITLE_MAX_LEN} caractères
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-stone-500 mb-1">
+                    Texte *
+                  </label>
+                  <textarea
+                    required
+                    rows={fixedLayout ? 4 : 3}
+                    maxLength={CUSTOM_INFO_MESSAGE_MAX_LEN}
+                    value={input.message}
+                    onChange={(e) =>
+                      onChange({
+                        ...input,
+                        message: e.target.value.slice(0, CUSTOM_INFO_MESSAGE_MAX_LEN),
+                      })
+                    }
+                    className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm resize-none"
+                  />
+                  <div
+                    className={`mt-1 text-right text-[11px] font-semibold tabular-nums ${
+                      input.message.length >= CUSTOM_INFO_MESSAGE_MAX_LEN
+                        ? 'text-red-600'
+                        : 'text-stone-400'
+                    }`}
+                  >
+                    {input.message.length} / {CUSTOM_INFO_MESSAGE_MAX_LEN} caractères
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2.5 pt-1">
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="inline-flex items-center gap-1 rounded-xl bg-stone-100 px-4 py-2.5 text-xs sm:text-sm font-semibold text-stone-700 hover:bg-stone-200"
+            >
+              <X className="h-4 w-4" />
+              Annuler
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60"
+          >
+            <Check className="h-4 w-4" />
+            {saving ? 'Enregistrement…' : submitLabel}
+          </button>
+        </div>
+      </div>
+
+      {/* Colonne Droite : Aperçu en temps réel */}
+      <div
+        className={`lg:col-span-5 min-w-0 rounded-2xl bg-stone-100/90 border border-stone-200 p-5 space-y-4 ${
+          fixedLayout ? 'lg:h-full overflow-y-auto' : ''
+        }`}
+      >
+        <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-stone-500">
+          <Eye className="h-3.5 w-3.5 text-red-600" />
+          <span>Aperçu en temps réel sur le site</span>
+        </div>
+
+        {preAnnouncePreview && (
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-bold text-stone-600">
+              1. Pendant les {input.announceDaysBefore}{' '}
+              {input.announceDaysBefore > 1 ? 'jours précédents' : 'jour précédent'} (préavis) :
+            </p>
+            <StatusBannerStrip banner={preAnnouncePreview} previewMode />
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          {preAnnouncePreview && (
+            <p className="text-[11px] font-bold text-stone-600">
+              2. Pendant la fermeture (du {formatDateStrShortFrench(input.startDate)} au{' '}
+              {formatDateStrShortFrench(input.endDate)}) :
+            </p>
+          )}
+          <StatusBannerStrip banner={activePreview} previewMode />
+        </div>
+      </div>
+    </form>
+  );
+}
+
+export function AnnouncementsTab({
+  announcements,
+  userUid,
+  onReload,
+}: {
+  announcements: AnnouncementRecord[];
+  userUid: string;
+  onReload: () => Promise<void>;
+}) {
+  // Modale de création d'un nouveau message
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [selectedKind, setSelectedKind] = useState<AnnouncementKind>('closure');
+  const [createDraft, setCreateDraft] = useState<AnnouncementInput>(() =>
+    createDefaultInput('closure')
+  );
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  // Édition directe sur place (inline) dans la liste
+  const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
+  const [inlineDraft, setInlineDraft] = useState<AnnouncementInput | null>(null);
+  const [inlineSaving, setInlineSaving] = useState(false);
+  const [inlineError, setInlineError] = useState<string | null>(null);
+
+  const openAddModal = () => {
+    setSelectedKind('closure');
+    setCreateDraft(createDefaultInput('closure'));
+    setCreateError(null);
+    setIsAddModalOpen(true);
+  };
+
+  const handleSelectKind = (kind: AnnouncementKind) => {
+    setSelectedKind(kind);
+    setCreateDraft(createDefaultInput(kind));
+    setCreateError(null);
+  };
+
+  const handleCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    setCreateError(null);
+    setCreating(true);
+    try {
+      await createAnnouncementAdmin(createDraft, userUid);
+      setIsAddModalOpen(false);
+      setCreateDraft(createDefaultInput(selectedKind));
+      await onReload();
+    } catch (err: unknown) {
+      setCreateError(err instanceof Error ? err.message : 'Erreur lors de la création.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const startInlineEdit = (rec: AnnouncementRecord) => {
+    setInlineEditingId(rec.id);
+    setInlineDraft(recordToInput(rec));
+    setInlineError(null);
+  };
+
+  const handleSaveInline = async (e: FormEvent, rec: AnnouncementRecord) => {
+    e.preventDefault();
+    if (!inlineDraft) return;
+    setInlineError(null);
+    setInlineSaving(true);
+    try {
+      await updateAnnouncementAdmin(rec, inlineDraft);
+      setInlineEditingId(null);
+      setInlineDraft(null);
+      await onReload();
+    } catch (err: unknown) {
+      setInlineError(err instanceof Error ? err.message : 'Erreur lors de la modification.');
+    } finally {
+      setInlineSaving(false);
+    }
+  };
+
+  const handleDelete = async (item: AnnouncementRecord) => {
+    if (!window.confirm('Supprimer ce message de statut ?')) return;
+    await deleteAnnouncementAdmin(item.id);
+    await onReload();
+  };
+
+  const todayStr = getParisTodayDateStr();
+
+  return (
+    <div className="space-y-6">
+      {/* Liste des messages présents + bouton Ajouter ouvrant la modale */}
+      <div className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
+              <Megaphone className="h-5 w-5 text-stone-700" />
+              Messages programmés et en cours ({announcements.length})
+            </h2>
+            <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+              Pour les ouvertures les jours fériés, cochez-les directement dans l’onglet « Enseigne ».
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700 shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            Ajouter
+          </button>
+        </div>
+
+        {announcements.length === 0 ? (
+          <p className="text-sm text-stone-500 py-3">
+            Aucun message de statut enregistré pour le moment.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {announcements.map((item) => {
+              const isEditingThis = inlineEditingId === item.id && inlineDraft !== null;
+              const { displayStartDate } = computeEffectiveWindowMs(item);
+              const isExpired = todayStr > item.endDate;
+              const isFuture = todayStr < displayStartDate;
+              const isPreAnnounce =
+                item.kind === 'closure' && todayStr >= displayStartDate && todayStr < item.startDate;
+              const isLiveEvent = todayStr >= item.startDate && todayStr <= item.endDate;
+
+              const rendered = renderAnnouncementInputAsBanner(
+                item.id,
+                item,
+                isPreAnnounce ? 'pre_announce' : 'active'
+              );
+
+              if (isEditingThis) {
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-2xl border-2 border-stone-400 bg-stone-50/70 p-4 sm:p-5 space-y-3"
+                  >
+                    <div className="flex items-center justify-between border-b border-stone-200 pb-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-stone-600">
+                        Modification — {KIND_META[item.kind].label}
+                      </span>
+                    </div>
+                    <AnnouncementEditorWithPreview
+                      input={inlineDraft}
+                      onChange={setInlineDraft}
+                      onSubmit={(e) => void handleSaveInline(e, item)}
+                      onCancel={() => {
+                        setInlineEditingId(null);
+                        setInlineDraft(null);
+                      }}
+                      saving={inlineSaving}
+                      error={inlineError}
+                      submitLabel="Enregistrer"
+                    />
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    isLiveEvent || isPreAnnounce
+                      ? 'border-emerald-300 bg-emerald-50/30'
+                      : 'border-stone-200 bg-stone-50/50'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${
+                          isLiveEvent
+                            ? 'bg-emerald-600 text-white'
+                            : isPreAnnounce
+                            ? 'bg-amber-500 text-white'
+                            : isFuture
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-stone-200 text-stone-500'
+                        }`}
+                      >
+                        {isLiveEvent
+                          ? '● Affiché en ligne'
+                          : isPreAnnounce
+                          ? '● Préavis affiché en ligne'
+                          : isFuture
+                          ? `⏱ Affiché dès le ${formatDateStrShortFrench(displayStartDate)}`
+                          : isExpired
+                          ? 'Terminé'
+                          : 'Programmé'}
+                      </span>
+
+                      <span className="rounded-full bg-stone-200/80 px-2.5 py-0.5 text-[11px] font-bold text-stone-700">
+                        {KIND_META[item.kind].label}
+                      </span>
+
+                      <span className="text-xs text-stone-500">
+                        {item.startDate === item.endDate
+                          ? `Le ${formatDateStrShortFrench(item.startDate)}`
+                          : `Du ${formatDateStrShortFrench(item.startDate)} au ${formatDateStrShortFrench(item.endDate)}`}
+                        {item.kind === 'closure' &&
+                          item.announceDaysBefore > 0 &&
+                          ` (annoncé ${item.announceDaysBefore} j avant)`}
+                      </span>
+                    </div>
+
+                    <p className="font-bold text-stone-900 break-words">{rendered.title}</p>
+                    <p className="text-xs sm:text-sm text-stone-600 mt-0.5 break-words">
+                      {rendered.message}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startInlineEdit(item)}
+                      className="rounded-lg border border-stone-300 bg-white p-2 text-stone-700 hover:bg-stone-100"
+                      title="Modifier directement"
+                    >
+                      <Edit3 className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(item)}
+                      className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-600 hover:bg-red-100"
+                      title="Supprimer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Modale d'ajout d'un message de statut centrée, large et de hauteur fixe */}
+      {isAddModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 sm:p-6 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-6xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-stone-200 flex flex-col gap-6 lg:h-[680px] max-h-[90vh] overflow-y-auto lg:overflow-hidden">
+            <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-4 shrink-0">
+              <div>
+                <h3 className="text-xl font-black text-stone-900 flex items-center gap-2">
+                  <Plus className="h-5 w-5 text-red-600" />
+                  Ajouter un message de statut
+                </h3>
+                <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+                  Choisissez l’un des 3 formats ci-dessous.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="rounded-xl p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                aria-label="Fermer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Sélecteur des 3 types (position totalement fixe en haut de la modale) */}
+            <div className="grid gap-3 sm:grid-cols-3 shrink-0">
+              {(['closure', 'distributor_state', 'custom_info'] as const).map((kind) => {
+                const meta = KIND_META[kind];
+                const Icon = meta.icon;
+                const active = selectedKind === kind;
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => handleSelectKind(kind)}
+                    className={`text-left rounded-2xl border p-3.5 transition ${
+                      active
+                        ? 'border-red-600 bg-red-50/40 ring-1 ring-red-600'
+                        : 'border-stone-200 bg-stone-50/60 hover:border-stone-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-red-600' : 'text-stone-600'}`} />
+                      <span className="font-extrabold text-sm text-stone-900">{meta.label}</span>
+                    </div>
+                    <p className="text-xs text-stone-600 leading-snug">{meta.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-stone-100 flex-1 min-h-0">
+              <AnnouncementEditorWithPreview
+                input={createDraft}
+                onChange={setCreateDraft}
+                onSubmit={handleCreate}
+                onCancel={() => setIsAddModalOpen(false)}
+                saving={creating}
+                error={createError}
+                submitLabel="Ajouter ce message"
+                fixedLayout
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
