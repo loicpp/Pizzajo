@@ -23,6 +23,7 @@ import {
   detectAnnouncementConflicts,
   detectDraftConflicts,
   formatDateStrShortFrench,
+  getAnnouncementDisplayPriority,
   getParisTodayDateStr,
   renderAnnouncementInputAsBanner,
 } from '../../shared/statusEngine';
@@ -75,7 +76,7 @@ const KIND_META: Record<
 > = {
   closure: {
     label: 'Fermeture exceptionnelle',
-    desc: 'Message automatique avec dates, préavis (0 à 10 jours avant) et redirection distributeur.',
+    desc: 'Redirige automatiquement vers le distributeur 24h/24 (avec option pour fermer aussi le distributeur).',
     icon: AlertTriangle,
   },
   distributor_state: {
@@ -183,14 +184,19 @@ function AnnouncementEditorWithPreview({
                 <label className="flex items-start gap-2.5 text-sm font-semibold text-stone-800 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={input.redirectToDistributor}
+                    checked={!input.redirectToDistributor}
                     onChange={(e) =>
-                      onChange({ ...input, redirectToDistributor: e.target.checked })
+                      onChange({ ...input, redirectToDistributor: !e.target.checked })
                     }
                     className="mt-0.5 h-4 w-4 accent-red-600"
                   />
                   <span>
-                    Redirection distributeur (précise que le distributeur 24h/24 juste à côté reste ouvert)
+                    <span className="block">
+                      Fermer également le distributeur 24h/24 sur cette période
+                    </span>
+                    <span className="block text-xs font-normal text-stone-500 mt-0.5">
+                      Par défaut (non coché), le message redirige les clients vers le distributeur juste à côté.
+                    </span>
                   </span>
                 </label>
 
@@ -492,6 +498,36 @@ export function AnnouncementsTab({
   const todayStr = getParisTodayDateStr();
   const listConflicts = detectAnnouncementConflicts(announcements);
 
+  const sortedAnnouncements = [...announcements].sort((a, b) => {
+    const winA = computeEffectiveWindowMs(a);
+    const winB = computeEffectiveWindowMs(b);
+    const groupOf = (rec: AnnouncementRecord, displayStart: string) => {
+      if (todayStr >= displayStart && todayStr <= rec.endDate) return 0; // Affiché en ligne (actif ou préavis)
+      if (todayStr < displayStart) return 1; // Programmé à venir
+      return 2; // Terminé
+    };
+    const gA = groupOf(a, winA.displayStartDate);
+    const gB = groupOf(b, winB.displayStartDate);
+    if (gA !== gB) return gA - gB;
+
+    const phaseA = a.kind === 'closure' && todayStr < a.startDate ? 'pre_announce' : 'active';
+    const phaseB = b.kind === 'closure' && todayStr < b.startDate ? 'pre_announce' : 'active';
+    const pA = getAnnouncementDisplayPriority(a, phaseA);
+    const pB = getAnnouncementDisplayPriority(b, phaseB);
+
+    if (gA === 2) {
+      // Pour les messages terminés : les plus récents d'abord par startDate puis priorité
+      const byStartDesc = b.startDate.localeCompare(a.startDate);
+      if (byStartDesc !== 0) return byStartDesc;
+      return pA - pB;
+    }
+
+    if (pA !== pB) return pA - pB;
+    const byStart = a.startDate.localeCompare(b.startDate);
+    if (byStart !== 0) return byStart;
+    return a.endDate.localeCompare(b.endDate);
+  });
+
   return (
     <div className="space-y-6">
       {/* Liste des messages présents + bouton Ajouter ouvrant la modale */}
@@ -543,7 +579,7 @@ export function AnnouncementsTab({
           </p>
         ) : (
           <div className="space-y-3">
-            {announcements.map((item) => {
+            {sortedAnnouncements.map((item) => {
               const isEditingThis = inlineEditingId === item.id && inlineDraft !== null;
               const { displayStartDate } = computeEffectiveWindowMs(item);
               const isExpired = todayStr > item.endDate;

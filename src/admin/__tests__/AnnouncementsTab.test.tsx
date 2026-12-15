@@ -169,9 +169,23 @@ describe('AnnouncementsTab', () => {
 
     expect(screen.getByText(/incohérences détectées entre vos messages/i)).toBeInTheDocument();
 
-    // Opening add modal (defaults to closure overlapping maintenance) shows live conflict warning
+    // Opening add modal (defaults to closure redirecting to distributor): checkbox to close distributor is unchecked by default
     await user.click(screen.getByRole('button', { name: /ajouter/i }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/incohérence détectée avec un message existant/i)).toBeInTheDocument();
+
+    const closeDistribCheckbox = within(dialog).getByRole('checkbox', {
+      name: /fermer également le distributeur 24h\/24/i,
+    }) as HTMLInputElement;
+    expect(closeDistribCheckbox.checked).toBe(false);
+
+    // Checking the box inverts redirectToDistributor to false
+    await user.click(closeDistribCheckbox);
+    expect(closeDistribCheckbox.checked).toBe(true);
+    await user.click(within(dialog).getByRole('button', { name: /ajouter ce message/i }));
+    expect(adminMocks.createAnnouncementAdmin).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'closure', redirectToDistributor: false }),
+      'u1'
+    );
   });
 });

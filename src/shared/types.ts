@@ -44,7 +44,7 @@ export interface TraysInfo {
   items: TrayItem[];
 }
 
-export type DistributorStatusMode = 'available' | 'maintenance';
+export type DistributorStatusMode = 'available' | 'maintenance' | 'closed';
 
 export interface TimeSlot {
   open: string; // "HH:MM"

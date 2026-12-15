@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../styles.css';
 import { DEFAULT_CATALOG } from '../shared/defaultCatalog';
@@ -17,26 +17,27 @@ import {
 import { DistributorSection } from './components/DistributorSection';
 import { HeroSection } from './components/HeroSection';
 import { MenuSection } from './components/MenuSection';
-import { MobileActionDock, Navbar } from './components/Navbar';
+import { Navbar } from './components/Navbar';
 
-function PublicApp() {
+export function PublicApp() {
   const [catalog, setCatalog] = useState<CatalogData>(DEFAULT_CATALOG);
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
   const [now, setNow] = useState<Date>(() => new Date());
-  const stickyHeaderRef = useRef<HTMLDivElement | null>(null);
-  const [stickyHeaderHeight, setStickyHeaderHeight] = useState<number>(61);
 
   useEffect(() => {
     let active = true;
-    const loadLiveContent = async () => {
-      const [catRes, notices] = await Promise.all([
+
+    async function loadLiveContent() {
+      const [release, activeNotices] = await Promise.all([
         fetchActivePublicCatalog(),
         fetchActiveAnnouncements(),
       ]);
       if (!active) return;
-      setCatalog(catRes.catalog);
-      setAnnouncements(notices);
-    };
+      if (release?.catalog) {
+        setCatalog(release.catalog);
+      }
+      setAnnouncements(activeNotices);
+    }
 
     void loadLiveContent();
 
@@ -79,24 +80,14 @@ function PublicApp() {
     [catalog.generalInfo.schedule, evaluatedStatuses, now]
   );
 
-  useEffect(() => {
-    const el = stickyHeaderRef.current;
-    if (!el) return;
-    const updateHeight = () => setStickyHeaderHeight(el.getBoundingClientRect().height);
-    updateHeight();
-    const ro = new ResizeObserver(updateHeight);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [evaluatedStatuses.banners.length]);
-
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      style={{ '--sticky-header-h': `${stickyHeaderHeight}px` } as CSSProperties}
-    >
-      <div ref={stickyHeaderRef} className="sticky top-0 z-40">
+    <div className="public-site min-h-screen flex flex-col">
+      {/* La Navbar seule occupe le flux ; AnnouncementsBar flotte juste en dessous en overlay pour ne jamais décaler la page à la fermeture */}
+      <div className="sticky top-0 z-40 relative">
         <Navbar phone={catalog.generalInfo.contact.phone} />
-        <AnnouncementsBar banners={evaluatedStatuses.banners} />
+        <div className="absolute top-full inset-x-0 z-40">
+          <AnnouncementsBar banners={evaluatedStatuses.banners} />
+        </div>
       </div>
 
       <main className="flex-1">
@@ -107,24 +98,27 @@ function PublicApp() {
           statusText={evaluatedStatuses.distributorStatusText}
         />
         <GallerySection />
-        <StorySection />
         <ReviewsSection uuid={catalog.generalInfo.contact.googleReviewsUuid} />
         <ScheduleContactSection
           schedule={catalog.generalInfo.schedule}
           contact={catalog.generalInfo.contact}
           currentDayIndex={openStatus.currentDayIndex}
           upcomingOpenHolidays={evaluatedStatuses.upcomingOpenHolidays}
+          upcomingClosuresByDayIndex={evaluatedStatuses.upcomingClosuresByDayIndex}
         />
+        <StorySection />
       </main>
 
       <Footer contact={catalog.generalInfo.contact} />
-      <MobileActionDock phone={catalog.generalInfo.contact.phone} />
     </div>
   );
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <PublicApp />
-  </StrictMode>
-);
+const publicRootEl = document.getElementById('root');
+if (publicRootEl) {
+  createRoot(publicRootEl).render(
+    <StrictMode>
+      <PublicApp />
+    </StrictMode>
+  );
+}

@@ -206,7 +206,7 @@ export function renderAnnouncementInputAsBanner(
         : `La pizzeria sera exceptionnellement fermée du ${formatDateStrFrench(input.startDate)} au ${formatDateStrFrench(input.endDate)} inclus.`;
       const distribMsg = input.redirectToDistributor
         ? ' Notre distributeur artisanal juste à côté restera ouvert 24h/24 !'
-        : '';
+        : ' Le distributeur 24h/24 sera également fermé sur cette période.';
       return {
         id,
         tone: 'warning',
@@ -223,7 +223,7 @@ export function renderAnnouncementInputAsBanner(
       : `La pizzeria est exceptionnellement fermée du ${formatDateStrFrench(input.startDate)} au ${formatDateStrFrench(input.endDate)} inclus.`;
     const distribMsg = input.redirectToDistributor
       ? ' Bonne nouvelle : notre distributeur artisanal juste à côté reste ouvert 24h/24 !'
-      : '';
+      : ' Le distributeur 24h/24 est également indisponible sur cette période.';
     return {
       id,
       tone: 'alert',
@@ -282,6 +282,12 @@ export interface UpcomingOpenHoliday {
   dinner: TimeSlot | null;
 }
 
+export interface UpcomingDayClosure {
+  dayIndex: number; // 1 = Lundi .. 7 = Dimanche
+  dateStr: string;
+  isToday: boolean;
+}
+
 export interface EvaluatedLiveStatuses {
   banners: RenderedStatusBanner[];
   isPizzeriaExceptionallyClosedToday: boolean;
@@ -291,8 +297,43 @@ export interface EvaluatedLiveStatuses {
   openHolidayTodayLunch: TimeSlot | null;
   openHolidayTodayDinner: TimeSlot | null;
   upcomingOpenHolidays: UpcomingOpenHoliday[];
+  upcomingClosuresByDayIndex: Record<number, UpcomingDayClosure>;
   distributorStatusMode: DistributorStatusMode;
   distributorStatusText: string;
+}
+
+function getDayIndexFromDateStr(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map((v) => Number.parseInt(v, 10));
+  const jsDay = new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay();
+  return jsDay === 0 ? 7 : jsDay;
+}
+
+/**
+ * Priorité métier d'affichage des bandeaux (plus petit = affiché plus haut) :
+ * 1. Fermeture exceptionnelle en cours
+ * 2. Distributeur en maintenance
+ * 3. Préavis de fermeture exceptionnelle à venir
+ * 4..7. Information libre (rouge warning > orange highlight > vert positive > ardoise info)
+ * 8. Ouverture jour férié aujourd'hui
+ * 9. Distributeur disponible / ouverture jour férié à venir
+ */
+export function getAnnouncementDisplayPriority(
+  input: Pick<AnnouncementInput, 'kind' | 'distributorState' | 'style'>,
+  phase: 'pre_announce' | 'active' = 'active'
+): number {
+  if (input.kind === 'closure') {
+    return phase === 'active' ? 1 : 3;
+  }
+  if (input.kind === 'distributor_state') {
+    return input.distributorState === 'maintenance' ? 2 : 9;
+  }
+  if (input.kind === 'custom_info') {
+    if (input.style === 'warning') return 4;
+    if (input.style === 'highlight') return 5;
+    if (input.style === 'positive') return 6;
+    return 7;
+  }
+  return 8;
 }
 
 /**
@@ -305,7 +346,12 @@ export function evaluateLiveSiteStatuses(params: {
   nowDate?: Date;
 }): EvaluatedLiveStatuses {
   const todayStr = getParisTodayDateStr(params.nowDate ?? new Date());
-  const banners: RenderedStatusBanner[] = [];
+  const rankedBanners: {
+    banner: RenderedStatusBanner;
+    priority: number;
+    startDate: string;
+    endDate: string;
+  }[] = [];
 
   let isPizzeriaExceptionallyClosedToday = false;
   let activeClosureTitle = '';
@@ -324,15 +370,36 @@ export function evaluateLiveSiteStatuses(params: {
     if (rec.kind === 'closure') {
       closureRanges.push({ start: rec.startDate, end: rec.endDate });
       if (todayStr < rec.startDate) {
-        banners.push(renderAnnouncementInputAsBanner(rec.id, rec, 'pre_announce'));
+        rankedBanners.push({
+          banner: renderAnnouncementInputAsBanner(rec.id, rec, 'pre_announce'),
+          priority: getAnnouncementDisplayPriority(rec, 'pre_announce'),
+          startDate: rec.startDate,
+          endDate: rec.endDate,
+        });
       } else {
         isPizzeriaExceptionallyClosedToday = true;
-        activeClosureTitle = 'Fermeture exceptionnelle';
-        banners.push(renderAnnouncementInputAsBanner(rec.id, rec, 'active'));
+        activeClosureTitle = rec.redirectToDistributor
+          ? 'Fermeture exceptionnelle'
+          : 'Pizzeria et distributeur fermés';
+        if (!rec.redirectToDistributor) {
+          distributorStatusMode = 'closed';
+          distributorStatusText = 'Distributeur fermé temporairement';
+        }
+        rankedBanners.push({
+          banner: renderAnnouncementInputAsBanner(rec.id, rec, 'active'),
+          priority: getAnnouncementDisplayPriority(rec, 'active'),
+          startDate: rec.startDate,
+          endDate: rec.endDate,
+        });
       }
     } else if (rec.kind === 'distributor_state') {
       if (todayStr >= rec.startDate && todayStr <= rec.endDate) {
-        banners.push(renderAnnouncementInputAsBanner(rec.id, rec, 'active'));
+        rankedBanners.push({
+          banner: renderAnnouncementInputAsBanner(rec.id, rec, 'active'),
+          priority: getAnnouncementDisplayPriority(rec, 'active'),
+          startDate: rec.startDate,
+          endDate: rec.endDate,
+        });
         if (rec.distributorState === 'available_notice') {
           distributorStatusMode = 'available';
           distributorStatusText = 'Distributeur fraîchement garni';
@@ -343,7 +410,12 @@ export function evaluateLiveSiteStatuses(params: {
       }
     } else if (rec.kind === 'custom_info') {
       if (todayStr >= rec.startDate && todayStr <= rec.endDate) {
-        banners.push(renderAnnouncementInputAsBanner(rec.id, rec, 'active'));
+        rankedBanners.push({
+          banner: renderAnnouncementInputAsBanner(rec.id, rec, 'active'),
+          priority: getAnnouncementDisplayPriority(rec, 'active'),
+          startDate: rec.startDate,
+          endDate: rec.endDate,
+        });
       }
     }
   }
@@ -385,30 +457,70 @@ export function evaluateLiveSiteStatuses(params: {
         openHolidayTodayLabel = shortLabel;
         openHolidayTodayLunch = parsedHoliday.lunch;
         openHolidayTodayDinner = parsedHoliday.dinner;
-        banners.push({
-          id: `holiday-${holidayId}-${dateStr}`,
-          tone: 'positive',
-          title: `Ouvert aujourd’hui (${shortLabel})`,
-          message: `La Pizz’à Jo est ouverte en ce jour férié${hoursSuffix} ! Commandes par téléphone au ${params.phone}.`,
-          ctaLabel: `Appeler le ${params.phone}`,
-          ctaTarget: cleanTel,
-          dismissible: true,
+        rankedBanners.push({
+          banner: {
+            id: `holiday-${holidayId}-${dateStr}`,
+            tone: 'positive',
+            title: `Ouvert aujourd’hui (${shortLabel})`,
+            message: `La Pizz’à Jo est ouverte en ce jour férié${hoursSuffix} ! Commandes par téléphone au ${params.phone}.`,
+            ctaLabel: `Appeler le ${params.phone}`,
+            ctaTarget: cleanTel,
+            dismissible: true,
+          },
+          priority: 8,
+          startDate: dateStr,
+          endDate: dateStr,
         });
       } else {
-        banners.push({
-          id: `holiday-${holidayId}-${dateStr}`,
-          tone: 'positive',
-          title: `Ouverture jour férié — ${shortLabel}`,
-          message: `La Pizz’à Jo sera ouverte le ${formatDateStrFrench(dateStr, true)}${hoursSuffix} ! Pensez à réserver au ${params.phone}.`,
-          ctaLabel: 'Voir nos horaires',
-          ctaTarget: '#horaires',
-          dismissible: true,
+        rankedBanners.push({
+          banner: {
+            id: `holiday-${holidayId}-${dateStr}`,
+            tone: 'positive',
+            title: `Ouverture jour férié — ${shortLabel}`,
+            message: `La Pizz’à Jo sera ouverte le ${formatDateStrFrench(dateStr, true)}${hoursSuffix} ! Pensez à réserver au ${params.phone}.`,
+            ctaLabel: 'Voir nos horaires',
+            ctaTarget: '#horaires',
+            dismissible: true,
+          },
+          priority: 9,
+          startDate: dateStr,
+          endDate: dateStr,
         });
       }
     }
   }
 
+  rankedBanners.sort((a, b) => {
+    if (a.priority !== b.priority) return a.priority - b.priority;
+    const byStart = a.startDate.localeCompare(b.startDate);
+    if (byStart !== 0) return byStart;
+    const byEnd = a.endDate.localeCompare(b.endDate);
+    if (byEnd !== 0) return byEnd;
+    return a.banner.id.localeCompare(b.banner.id);
+  });
+
+  const banners = rankedBanners.map((r) => r.banner);
+
   upcomingOpenHolidays.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+
+  // Repère sur les 7 prochains jours (aujourd'hui J .. J+6) les jours couverts par une fermeture annoncée/active
+  const upcomingClosuresByDayIndex: Record<number, UpcomingDayClosure> = {};
+  if (closureRanges.length > 0) {
+    for (let offset = 0; offset < 7; offset++) {
+      const candidateDateStr = addDaysToDateStr(todayStr, offset);
+      const isClosedOnDate = closureRanges.some(
+        (r) => candidateDateStr >= r.start && candidateDateStr <= r.end
+      );
+      if (isClosedOnDate) {
+        const dayIdx = getDayIndexFromDateStr(candidateDateStr);
+        upcomingClosuresByDayIndex[dayIdx] = {
+          dayIndex: dayIdx,
+          dateStr: candidateDateStr,
+          isToday: offset === 0,
+        };
+      }
+    }
+  }
 
   return {
     banners,
@@ -419,6 +531,7 @@ export function evaluateLiveSiteStatuses(params: {
     openHolidayTodayLunch,
     openHolidayTodayDinner,
     upcomingOpenHolidays,
+    upcomingClosuresByDayIndex,
     distributorStatusMode,
     distributorStatusText,
   };
@@ -465,14 +578,34 @@ function checkPairConflict(
 
   const closure = a.kind === 'closure' ? a : b.kind === 'closure' ? b : null;
   const dist = a.kind === 'distributor_state' ? a : b.kind === 'distributor_state' ? b : null;
-  if (closure && dist && closure.redirectToDistributor && dist.distributorState === 'maintenance') {
-    return `Incohérence : une fermeture redirige vers le distributeur 24h/24 (${formatPeriodShort(
-      closure.startDate,
-      closure.endDate
-    )}) alors que le distributeur est marqué en maintenance (${formatPeriodShort(
-      dist.startDate,
-      dist.endDate
-    )}).`;
+  if (closure && dist) {
+    if (closure.redirectToDistributor && dist.distributorState === 'maintenance') {
+      return `Incohérence : une fermeture redirige vers le distributeur 24h/24 (${formatPeriodShort(
+        closure.startDate,
+        closure.endDate
+      )}) alors que le distributeur est marqué en maintenance (${formatPeriodShort(
+        dist.startDate,
+        dist.endDate
+      )}).`;
+    }
+    if (!closure.redirectToDistributor && dist.distributorState === 'available_notice') {
+      return `Incohérence : une fermeture marque le distributeur 24h/24 comme fermé (${formatPeriodShort(
+        closure.startDate,
+        closure.endDate
+      )}) alors qu’un autre message l’annonce disponible (${formatPeriodShort(
+        dist.startDate,
+        dist.endDate
+      )}).`;
+    }
+    if (!closure.redirectToDistributor && dist.distributorState === 'maintenance') {
+      return `Doublon : la fermeture marque déjà le distributeur 24h/24 comme fermé (${formatPeriodShort(
+        closure.startDate,
+        closure.endDate
+      )}) sur la même période que le message de maintenance (${formatPeriodShort(
+        dist.startDate,
+        dist.endDate
+      )}).`;
+    }
   }
 
   return null;

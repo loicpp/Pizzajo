@@ -174,6 +174,58 @@ describe('statusEngine: evaluateLiveSiteStatuses', () => {
       'active'
     );
     expect(closureNoRedir.ctaTarget).toBeUndefined();
+    expect(closureNoRedir.message).toMatch(/distributeur 24h\/24 est également indisponible/i);
+
+    // Pre-announce vs active evaluation when distributor is also closed (!redirectToDistributor)
+    const win = computeEffectiveWindowMs({
+      kind: 'closure',
+      startDate: '2026-12-20',
+      endDate: '2026-12-22',
+      redirectToDistributor: false,
+      announceDaysBefore: 3,
+      distributorState: '',
+      style: 'info',
+      title: '',
+      message: '',
+    });
+    const recBothClosed: AnnouncementRecord = {
+      id: 'cl-both',
+      kind: 'closure',
+      startDate: '2026-12-20',
+      endDate: '2026-12-22',
+      redirectToDistributor: false,
+      announceDaysBefore: 3,
+      distributorState: '',
+      style: 'info',
+      title: '',
+      message: '',
+      startsAtMs: win.startsAtMs,
+      endsAtMs: win.endsAtMs,
+      createdAtMs: 1,
+      updatedAtMs: 1,
+      createdByUid: 'u1',
+    };
+
+    // During pre-announce (18 dec): distributor stays available
+    const preRes = evaluateLiveSiteStatuses({
+      announcements: [recBothClosed],
+      openHolidays: [],
+      phone: '04 72 19 66 37',
+      nowDate: new Date('2026-12-18T12:00:00Z'),
+    });
+    expect(preRes.distributorStatusMode).toBe('available');
+    expect(preRes.banners[0].message).toMatch(/sera également fermé/i);
+
+    // During closure (21 dec): distributor automatically switches to closed (not maintenance wrench)
+    const activeRes = evaluateLiveSiteStatuses({
+      announcements: [recBothClosed],
+      openHolidays: [],
+      phone: '04 72 19 66 37',
+      nowDate: new Date('2026-12-21T12:00:00Z'),
+    });
+    expect(activeRes.isPizzeriaExceptionallyClosedToday).toBe(true);
+    expect(activeRes.distributorStatusMode).toBe('closed');
+    expect(activeRes.distributorStatusText).toBe('Distributeur fermé temporairement');
   });
 });
 
@@ -334,5 +386,147 @@ describe('holiday lunch/dinner schedules & announcement conflict detection', () 
       [closureA, distMaint]
     );
     expect(nonOverlapping).toHaveLength(0);
+  });
+
+  it('maps upcoming closure dates (16 to 18 Dec) onto Mercredi, Jeudi, Vendredi when today is Mardi 15 Dec', () => {
+    const win = computeEffectiveWindowMs({
+      kind: 'closure',
+      startDate: '2026-12-16',
+      endDate: '2026-12-18',
+      redirectToDistributor: true,
+      announceDaysBefore: 5,
+      distributorState: '',
+      style: 'info',
+      title: '',
+      message: '',
+    });
+    const rec: AnnouncementRecord = {
+      id: 'vac-dec',
+      kind: 'closure',
+      startDate: '2026-12-16',
+      endDate: '2026-12-18',
+      redirectToDistributor: true,
+      announceDaysBefore: 5,
+      distributorState: '',
+      style: 'info',
+      title: '',
+      message: '',
+      startsAtMs: win.startsAtMs,
+      endsAtMs: win.endsAtMs,
+      createdAtMs: 1,
+      updatedAtMs: 1,
+      createdByUid: 'u1',
+    };
+
+    const evaluated = evaluateLiveSiteStatuses({
+      announcements: [rec],
+      openHolidays: [],
+      phone: '04 72 19 66 37',
+      nowDate: new Date('2026-12-15T12:00:00Z'), // Mardi 15 déc. 2026
+    });
+
+    // 3 = Mercredi (16), 4 = Jeudi (17), 5 = Vendredi (18)
+    expect(Object.keys(evaluated.upcomingClosuresByDayIndex).map(Number).sort()).toEqual([3, 4, 5]);
+    expect(evaluated.upcomingClosuresByDayIndex[3].dateStr).toBe('2026-12-16');
+    expect(evaluated.upcomingClosuresByDayIndex[4].dateStr).toBe('2026-12-17');
+    expect(evaluated.upcomingClosuresByDayIndex[5].dateStr).toBe('2026-12-18');
+  });
+
+  it('orders simultaneous banners by business priority first, then by startDate ascending (ignoring createdAtMs)', () => {
+    const mk = (
+      id: string,
+      partial: Partial<AnnouncementRecord> & Pick<AnnouncementRecord, 'kind' | 'startDate' | 'endDate'>
+    ): AnnouncementRecord => {
+      const base = {
+        redirectToDistributor: true,
+        announceDaysBefore: 5,
+        distributorState: '' as const,
+        style: 'info' as const,
+        title: '',
+        message: '',
+        ...partial,
+      };
+      const win = computeEffectiveWindowMs(base);
+      return {
+        ...base,
+        id,
+        startsAtMs: win.startsAtMs,
+        endsAtMs: win.endsAtMs,
+        createdAtMs: partial.createdAtMs ?? 1,
+        updatedAtMs: 1,
+        createdByUid: 'u1',
+      };
+    };
+
+    // Today = 2026-12-15
+    const infoSlateLater = mk('info-later', {
+      kind: 'custom_info',
+      style: 'info',
+      title: 'Info du 15',
+      message: 'A',
+      startDate: '2026-12-15',
+      endDate: '2026-12-20',
+      createdAtMs: 999_999, // created most recently, but startDate is 15
+    });
+    const infoSlateEarlier = mk('info-earlier', {
+      kind: 'custom_info',
+      style: 'info',
+      title: 'Info du 12',
+      message: 'B',
+      startDate: '2026-12-12',
+      endDate: '2026-12-20',
+      createdAtMs: 100, // created earlier, startDate is 12 -> should come before info-later!
+    });
+    const infoWarning = mk('info-warning', {
+      kind: 'custom_info',
+      style: 'warning',
+      title: 'Alerte Rouge',
+      message: 'C',
+      startDate: '2026-12-15',
+      endDate: '2026-12-16',
+    });
+    const preClosure = mk('closure-pre', {
+      kind: 'closure',
+      startDate: '2026-12-18',
+      endDate: '2026-12-20',
+      announceDaysBefore: 5,
+    });
+    const distMaint = mk('dist-maint', {
+      kind: 'distributor_state',
+      distributorState: 'maintenance',
+      startDate: '2026-12-15',
+      endDate: '2026-12-16',
+    });
+    const activeClosure = mk('closure-active', {
+      kind: 'closure',
+      startDate: '2026-12-14',
+      endDate: '2026-12-16',
+      announceDaysBefore: 0,
+    });
+
+    const evaluated = evaluateLiveSiteStatuses({
+      // Passed in shuffled order
+      announcements: [
+        infoSlateLater,
+        preClosure,
+        infoSlateEarlier,
+        distMaint,
+        infoWarning,
+        activeClosure,
+      ],
+      openHolidays: ['noel'], // J-10 on 2026-12-15 -> priority 9 (last)
+      phone: '04 72 19 66 37',
+      nowDate: new Date('2026-12-15T12:00:00Z'),
+    });
+
+    expect(evaluated.banners.map((b) => b.id)).toEqual([
+      'closure-active', // 1. Active closure
+      'dist-maint', // 2. Distributor maintenance
+      'closure-pre', // 3. Pre-announced closure
+      'info-warning', // 4. Custom info (warning)
+      'info-earlier', // 7. Custom info (info) with earlier startDate (12 dec)
+      'info-later', // 7. Custom info (info) with later startDate (15 dec)
+      'holiday-noel-2026-12-25', // 9. Upcoming open holiday
+    ]);
   });
 });

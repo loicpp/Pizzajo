@@ -1,47 +1,19 @@
 import { useMemo, useState } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  Leaf,
-  PartyPopper,
-  PlusCircle,
-  Search,
-  Sparkles,
-  X,
-} from 'lucide-react';
+import { Leaf, Search, X } from 'lucide-react';
 import {
   formatPriceCents,
-  getIngredientExtraPriceCents,
   resolvePizzaIngredients,
-  sortIngredientsByFamilyAndName,
 } from '../../shared/scheduleUtils';
 import { STATIC_TRAYS_CONTENT } from '../../shared/staticContent';
-import type { CatalogData, PizzaBase } from '../../shared/types';
-
-type QuickFilter = 'all' | 'tomate' | 'creme' | 'vegetarian';
-
-const BASE_LABELS: Record<PizzaBase, string> = {
-  tomate: 'Base Tomate',
-  creme: 'Base Crème',
-  au_choix: 'Tomate ou Crème',
-};
+import type { CatalogData } from '../../shared/types';
 
 export function MenuSection({ catalog }: { catalog: CatalogData }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
+  const [onlyVegetarian, setOnlyVegetarian] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [showIngredientsDrawer, setShowIngredientsDrawer] = useState(false);
 
   const ingredientsMap = useMemo(
     () => new Map(catalog.ingredients.map((i) => [i.id, i])),
-    [catalog.ingredients]
-  );
-
-  const sortedSupplementIngredients = useMemo(
-    () =>
-      sortIngredientsByFamilyAndName(
-        catalog.ingredients.filter((i) => i.id !== 'tomate' && i.id !== 'fromage')
-      ),
     [catalog.ingredients]
   );
 
@@ -86,13 +58,7 @@ export function MenuSection({ catalog }: { catalog: CatalogData }) {
           .filter((entry) => {
             if (entry.pizza.categoryId !== cat.id) return false;
             if (normalizedQuery && !entry.searchBlob.includes(normalizedQuery)) return false;
-            if (quickFilter === 'tomate' && entry.pizza.base !== 'tomate' && entry.pizza.base !== 'au_choix') {
-              return false;
-            }
-            if (quickFilter === 'creme' && entry.pizza.base !== 'creme' && entry.pizza.base !== 'au_choix') {
-              return false;
-            }
-            if (quickFilter === 'vegetarian' && !entry.isVegetarian) return false;
+            if (onlyVegetarian && !entry.isVegetarian) return false;
             return true;
           })
           .sort((a, b) => a.pizza.order - b.pizza.order);
@@ -100,44 +66,36 @@ export function MenuSection({ catalog }: { catalog: CatalogData }) {
         return { category: cat, items };
       })
       .filter((group) => group.items.length > 0);
-  }, [sortedCategories, selectedCategory, enrichedPizzas, normalizedQuery, quickFilter]);
+  }, [sortedCategories, selectedCategory, enrichedPizzas, normalizedQuery, onlyVegetarian]);
 
   const totalDisplayed = filteredByCategory.reduce((acc, g) => acc + g.items.length, 0);
 
   return (
-    <section id="carte" className="py-14 sm:py-20 px-4">
-      <div className="mx-auto max-w-6xl">
-        {/* En-tête */}
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <span className="inline-block rounded-full bg-red-100 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-red-700 mb-3">
-            Carte & Menus • Ø {catalog.generalInfo.pizzaDiameterCm} cm
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-black text-stone-900 tracking-tight mb-3">
-            Nos Pizzas Artisanales
-          </h2>
-          <p className="text-sm sm:text-base text-stone-600">
-            Toutes nos pizzas font <strong>{catalog.generalInfo.pizzaDiameterCm} cm de diamètre</strong>.{' '}
-            {catalog.generalInfo.cheeseBlendText}
-          </p>
+    <section id="carte" className="bg-white py-20 sm:py-28 px-4 sm:px-6">
+      <div className="mx-auto max-w-5xl">
+        {/* Titre centré souligné à la façon de lapizzajo.fr */}
+        <div className="text-center mb-12">
+          <h2 className="section-heading text-3xl sm:text-4xl text-[#242424]">Carte & Menus</h2>
         </div>
 
-        {/* Barre de recherche & filtres rapides */}
-        <div className="bg-white rounded-2xl border border-stone-200/90 p-3.5 sm:p-4 shadow-xs mb-4">
-          <div className="flex flex-col md:flex-row gap-3">
-            <div className="relative flex-1">
+        {/* Recherche discrète + filtre Végétariennes + navigation légère par catégorie */}
+        <div className="max-w-3xl mx-auto mb-14 space-y-5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
+            <div className="relative flex-1 max-w-md mx-auto sm:mx-0 w-full">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
               <input
                 type="search"
+                maxLength={80}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher une pizza ou un ingrédient (ex : raclette, chèvre, saumon…)"
-                className="w-full rounded-xl bg-stone-100/90 pl-10 pr-9 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-600"
+                placeholder="Rechercher une pizza ou un ingrédient…"
+                className="w-full rounded-full border border-stone-200 bg-stone-50/60 pl-10 pr-9 py-2 text-sm text-[#242424] placeholder:text-stone-400 focus:border-[#EB233C] focus:bg-white focus:outline-none transition"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-stone-400 hover:text-stone-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
                   aria-label="Effacer la recherche"
                 >
                   <X className="h-4 w-4" />
@@ -145,58 +103,42 @@ export function MenuSection({ catalog }: { catalog: CatalogData }) {
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 md:pb-0">
-              {(
-                [
-                  { id: 'all', label: 'Toutes' },
-                  { id: 'tomate', label: '🍅 Base Tomate' },
-                  { id: 'creme', label: '🥛 Base Crème' },
-                  { id: 'vegetarian', label: '🌿 Végétariennes' },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setQuickFilter(f.id)}
-                  className={`shrink-0 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold transition ${
-                    quickFilter === f.id
-                      ? 'bg-stone-900 text-white shadow-xs'
-                      : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
+            <button
+              type="button"
+              aria-pressed={onlyVegetarian}
+              onClick={() => setOnlyVegetarian((v) => !v)}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-sm font-medium transition border ${
+                onlyVegetarian
+                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                  : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900'
+              }`}
+            >
+              <Leaf className="h-3.5 w-3.5" />
+              <span>Végétariennes</span>
+            </button>
           </div>
-        </div>
 
-        {/* Navigation par catégorie horizontale sticky sur mobile (calée juste sous la navbar + bandeau) */}
-        <div
-          style={{ top: 'var(--sticky-header-h, 61px)' }}
-          className="sticky z-30 -mx-4 px-4 py-2.5 bg-[#faf7f2]/95 backdrop-blur-md border-b border-stone-200/70 mb-8"
-        >
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm">
             <button
               type="button"
               onClick={() => setSelectedCategory('all')}
-              className={`shrink-0 rounded-full px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
+              className={`pb-1 transition border-b-2 ${
                 selectedCategory === 'all'
-                  ? 'bg-red-600 text-white shadow-xs'
-                  : 'bg-white border border-stone-200 text-stone-700 hover:border-stone-300'
+                  ? 'border-[#EB233C] font-semibold text-[#242424]'
+                  : 'border-transparent text-stone-500 hover:text-[#242424]'
               }`}
             >
-              Toutes les catégories ({catalog.pizzas.length})
+              Toute la carte
             </button>
             {sortedCategories.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id === selectedCategory ? 'all' : cat.id)}
-                className={`shrink-0 rounded-full px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
+                className={`pb-1 transition border-b-2 ${
                   selectedCategory === cat.id
-                    ? 'bg-red-600 text-white shadow-xs'
-                    : 'bg-white border border-stone-200 text-stone-700 hover:border-stone-300'
+                    ? 'border-[#EB233C] font-semibold text-[#242424]'
+                    : 'border-transparent text-stone-500 hover:text-[#242424]'
                 }`}
               >
                 {cat.name}
@@ -205,117 +147,83 @@ export function MenuSection({ catalog }: { catalog: CatalogData }) {
           </div>
         </div>
 
-        {/* Résultats des pizzas */}
+        {/* Liste de restaurant aérée sur 2 colonnes */}
         {totalDisplayed === 0 ? (
-          <div className="rounded-2xl bg-white border border-stone-200 p-10 text-center">
-            <p className="text-base font-bold text-stone-800 mb-1">
-              Aucune pizza ne correspond à vos filtres actuels.
-            </p>
-            <p className="text-sm text-stone-500 mb-4">
-              Essayez d’effacer votre recherche ou de réinitialiser les filtres.
+          <div className="py-12 text-center space-y-3">
+            <p className="text-base text-stone-600">
+              Aucune pizza ne correspond à votre recherche.
             </p>
             <button
               type="button"
               onClick={() => {
                 setSearchQuery('');
-                setQuickFilter('all');
+                setOnlyVegetarian(false);
                 setSelectedCategory('all');
               }}
-              className="rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700"
+              className="inline-block rounded-full border border-stone-300 px-5 py-2 text-sm text-stone-700 hover:border-[#EB233C] hover:text-[#EB233C] transition"
             >
-              Afficher toute la carte
+              Réinitialiser les filtres
             </button>
           </div>
         ) : (
-          <div className="space-y-12">
+          <div className="space-y-16">
             {filteredByCategory.map(({ category, items }) => (
               <div key={category.id}>
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-1 border-b-2 border-stone-900/10 pb-3 mb-5">
-                  <div>
-                    <h3 className="text-2xl font-black text-stone-900">{category.name}</h3>
-                    {category.description && (
-                      <p className="text-sm text-stone-500 mt-0.5">{category.description}</p>
-                    )}
-                  </div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">
-                    {items.length} {items.length > 1 ? 'recettes' : 'recette'}
-                  </span>
+                <div className="mb-7 pb-2 border-b border-stone-200/80">
+                  <h3 className="font-script text-2xl sm:text-3xl text-[#1C1917]">
+                    {category.name}
+                  </h3>
+                  {category.description && (
+                    <p className="text-sm font-light text-stone-500 mt-1">{category.description}</p>
+                  )}
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid md:grid-cols-2 gap-x-14 gap-y-7">
                   {items.map(({ pizza, items: ingItems, isVegetarian }) => {
+                    const ingText = ingItems.map((ing) => ing.name.toLowerCase()).join(', ');
+                    const needsChoicePrefix =
+                      pizza.base === 'au_choix' &&
+                      !pizza.customIngredientsNote.toLowerCase().includes('base');
+
                     return (
-                      <article
+                      <div
                         key={pizza.id}
-                        className={`group relative flex flex-col justify-between rounded-2xl bg-white p-4 sm:p-5 border transition ${
-                          pizza.badge
-                            ? 'border-red-300 shadow-sm hover:shadow-md'
-                            : 'border-stone-200/90 shadow-2xs hover:border-stone-300 hover:shadow-sm'
-                        }`}
+                        className="flex items-baseline justify-between gap-4 border-b border-dotted border-stone-200/70 pb-4"
                       >
-                        <div>
-                          {/* En-tête carte : nom + prix */}
-                          <div className="flex items-start justify-between gap-3 mb-2">
-                            <div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <h4 className="text-lg font-extrabold text-stone-900 leading-tight">
-                                  {pizza.name}
-                                </h4>
-                                {isVegetarian && (
-                                  <span
-                                    title="Recette végétarienne"
-                                    className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200"
-                                  >
-                                    <Leaf className="h-3 w-3" />
-                                    Végé
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <span className="shrink-0 rounded-xl bg-stone-900 px-3 py-1 text-base font-black text-white">
-                              {formatPriceCents(pizza.priceCents)}
-                            </span>
-                          </div>
-
-                          {/* Badges */}
-                          <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
-                            <span
-                              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                                pizza.base === 'creme'
-                                  ? 'bg-amber-50 text-amber-800 border border-amber-200/70'
-                                  : pizza.base === 'au_choix'
-                                  ? 'bg-purple-50 text-purple-800 border border-purple-200/70'
-                                  : 'bg-red-50 text-red-700 border border-red-200/60'
-                              }`}
-                            >
-                              {BASE_LABELS[pizza.base]}
-                            </span>
-
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-script text-xl text-[#242424] leading-snug">
+                              {pizza.name}
+                            </h4>
+                            {isVegetarian && (
+                              <span
+                                title="Pizza végétarienne"
+                                aria-label="Pizza végétarienne"
+                                className="inline-flex items-center text-emerald-600"
+                              >
+                                <Leaf className="h-3.5 w-3.5" />
+                              </span>
+                            )}
                             {pizza.badge && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                                <Sparkles className="h-3 w-3" />
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#EB233C]">
                                 {pizza.badge}
                               </span>
                             )}
                           </div>
 
-                          {/* Liste des ingrédients */}
-                          <p className="text-sm text-stone-600 leading-relaxed">
-                            {ingItems.map((ing, idx) => (
-                              <span key={ing.id}>
-                                {idx === 0 ? ing.name : ing.name.toLowerCase()}
-                                {idx < ingItems.length - 1 ? ', ' : ''}
-                              </span>
-                            ))}
-                            {pizza.customIngredientsNote && (
-                              <span className="font-semibold text-stone-800">
-                                {ingItems.length > 0 ? ' ' : ''}
-                                {pizza.customIngredientsNote}
-                              </span>
-                            )}
+                          <p className="mt-1 text-sm font-light text-stone-600 leading-relaxed">
+                            {needsChoicePrefix ? 'base au choix (tomate ou crème), ' : ''}
+                            {ingText}
+                            {pizza.customIngredientsNote
+                              ? `${ingText ? ' ' : ''}${pizza.customIngredientsNote}`
+                              : ''}
                           </p>
                         </div>
-                      </article>
+
+                        <span className="shrink-0 text-base sm:text-lg font-semibold text-[#242424] tabular-nums">
+                          {formatPriceCents(pizza.priceCents)}
+                        </span>
+                      </div>
                     );
                   })}
                 </div>
@@ -324,103 +232,68 @@ export function MenuSection({ catalog }: { catalog: CatalogData }) {
           </div>
         )}
 
-        {/* Encarts Suppléments & Plaques 60 toasts */}
-        <div className="mt-12 grid gap-5 md:grid-cols-2">
-          {/* Suppléments */}
-          <div className="rounded-2xl bg-white border border-stone-200 p-6 shadow-2xs">
-            <div className="flex items-start gap-3 mb-3">
-              <span className="rounded-xl bg-red-50 p-2.5 text-red-600 shrink-0">
-                <PlusCircle className="h-6 w-6" />
-              </span>
-              <div>
-                <h3 className="text-lg font-extrabold text-stone-900">Suppléments & Personnalisation</h3>
-                <p className="text-sm text-stone-500">
-                  Envie d’ajouter un ingrédient supplémentaire sur votre pizza {catalog.generalInfo.pizzaDiameterCm} cm ?
-                </p>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 my-4">
-              <div className="rounded-xl bg-stone-50 border border-stone-200/80 p-3.5">
-                <p className="text-xs font-semibold text-stone-500 uppercase">Viande, Poisson ou Fromage</p>
-                <p className="text-xl font-black text-stone-900 mt-0.5">
-                  + {formatPriceCents(catalog.generalInfo.meatCheeseExtraCents)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-stone-50 border border-stone-200/80 p-3.5">
-                <p className="text-xs font-semibold text-stone-500 uppercase">Autres suppléments</p>
-                <p className="text-xl font-black text-stone-900 mt-0.5">
-                  + {formatPriceCents(catalog.generalInfo.otherExtraCents)}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowIngredientsDrawer((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-red-600 hover:text-red-700"
-            >
-              {showIngredientsDrawer ? (
-                <>
-                  <ChevronUp className="h-4 w-4" /> Masquer la liste des ingrédients
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="h-4 w-4" /> Voir tous nos ingrédients (pour Fetonchoa / Cetoikivoa)
-                </>
-              )}
-            </button>
-
-            {showIngredientsDrawer && (
-              <div className="mt-3 pt-3 border-t border-stone-100 flex flex-wrap gap-1.5">
-                {sortedSupplementIngredients.map((ing) => {
-                  const extraCents = getIngredientExtraPriceCents(
-                    ing.category,
-                    catalog.generalInfo
-                  );
-                  return (
-                    <span
-                      key={ing.id}
-                      className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700"
-                    >
-                      {ing.name} (+{formatPriceCents(extraCents)})
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Plaques 60 toasts */}
-          <div className="rounded-2xl bg-gradient-to-br from-stone-900 to-stone-800 text-white p-6 shadow-sm">
-            <div className="flex items-start gap-3 mb-4">
-              <span className="rounded-xl bg-red-600/25 border border-red-500/40 p-2.5 text-red-400 shrink-0">
-                <PartyPopper className="h-6 w-6" />
-              </span>
-              <div>
-                <h3 className="text-lg font-extrabold text-white">{STATIC_TRAYS_CONTENT.title}</h3>
-                <p className="text-sm text-stone-300">
-                  Idéal pour vos apéritifs, anniversaires, fêtes de famille ou événements associatifs !
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 mb-4">
-              {catalog.generalInfo.traysInfo.items.map((tray) => (
-                <div
-                  key={tray.id}
-                  className="flex items-center justify-between rounded-xl bg-white/10 px-4 py-3 border border-white/10"
-                >
-                  <span className="font-bold text-sm sm:text-base">{tray.name}</span>
-                  <span className="rounded-lg bg-amber-400 px-2.5 py-1 text-sm font-black text-stone-950">
-                    {formatPriceCents(tray.priceCents)}
+        {/* Pied de carte structuré et aligné : Format & Suppléments / Plaques 60 toasts */}
+        <div className="mt-20 grid gap-6 md:grid-cols-2">
+          <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F6] p-6 sm:p-7 flex flex-col justify-between">
+            <div>
+              <h3 className="font-script text-2xl text-[#1C1917] pb-2.5 mb-4 border-b border-stone-200/80">
+                Format & Suppléments
+              </h3>
+              <div className="divide-y divide-stone-200/60 text-sm">
+                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                  <span className="text-stone-600 font-light">Diamètre des pizzas</span>
+                  <span className="font-semibold text-[#242424] tabular-nums">
+                    {catalog.generalInfo.pizzaDiameterCm} cm
                   </span>
                 </div>
-              ))}
+                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                  <span className="text-stone-600 font-light">
+                    Supplément viande, poisson ou fromage
+                  </span>
+                  <span className="font-semibold text-[#242424] tabular-nums shrink-0">
+                    + {formatPriceCents(catalog.generalInfo.meatCheeseExtraCents)}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                  <span className="text-stone-600 font-light">Autre supplément</span>
+                  <span className="font-semibold text-[#242424] tabular-nums shrink-0">
+                    + {formatPriceCents(catalog.generalInfo.otherExtraCents)}
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <p className="text-xs sm:text-sm text-amber-300 font-semibold">
-              ⏰ {STATIC_TRAYS_CONTENT.notice}
+            <p className="mt-4 pt-3 border-t border-stone-200/60 text-xs text-stone-500 font-light">
+              {catalog.generalInfo.cheeseBlendText}
             </p>
           </div>
+
+          {catalog.generalInfo.traysInfo.items.length > 0 && (
+            <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F6] p-6 sm:p-7 flex flex-col justify-between">
+              <div>
+                <h3 className="font-script text-2xl text-[#1C1917] pb-2.5 mb-4 border-b border-stone-200/80">
+                  {STATIC_TRAYS_CONTENT.title}
+                </h3>
+                <div className="divide-y divide-stone-200/60 text-sm">
+                  {catalog.generalInfo.traysInfo.items.map((tray) => (
+                    <div
+                      key={tray.id}
+                      className="flex items-baseline justify-between gap-4 py-2.5"
+                    >
+                      <span className="text-stone-700 font-normal">{tray.name}</span>
+                      <span className="font-semibold text-[#242424] tabular-nums shrink-0">
+                        {formatPriceCents(tray.priceCents)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <p className="mt-4 pt-3 border-t border-stone-200/60 text-xs text-stone-500 font-light">
+                {STATIC_TRAYS_CONTENT.notice}
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </section>

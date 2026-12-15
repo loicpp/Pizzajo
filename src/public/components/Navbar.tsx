@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { Menu, Phone, Pizza, Store, X } from 'lucide-react';
-import { BrandLogo } from '../../shared/BrandLogo';
+import { Menu, Phone, X } from 'lucide-react';
 
 const NAV_LINKS = [
   { href: '#accueil', label: 'Accueil' },
-  { href: '#carte', label: 'La Carte' },
-  { href: '#distributeur', label: 'Distributeur 24/7', highlight: true },
+  { href: '#carte', label: 'Carte' },
+  { href: '#distributeur', label: 'Distributeur 24/7' },
   { href: '#apercu', label: 'Aperçu' },
-  { href: '#histoire', label: 'Histoire' },
   { href: '#avis', label: 'Avis' },
-  { href: '#horaires', label: 'Horaires & Contact' },
+  { href: '#horaires', label: 'Horaires' },
+  { href: '#histoire', label: 'Histoire' },
+  { href: '#contact', label: 'Contact' },
 ];
 
 export function Navbar({ phone }: { phone: string }) {
@@ -17,42 +17,51 @@ export function Navbar({ phone }: { phone: string }) {
   const cleanTel = `tel:${phone.replace(/\s+/g, '')}`;
 
   return (
-    <header className="bg-[#141211]/95 backdrop-blur-md border-b border-white/10 text-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-        <a href="#accueil" className="focus:outline-none">
-          <BrandLogo />
+    <header className="bg-[#1C1917]/95 backdrop-blur-md border-b border-white/10 text-stone-200">
+      <div className="relative mx-auto flex max-w-5xl items-center justify-between px-3.5 sm:px-6 py-3.5">
+        <a
+          href="#accueil"
+          className="font-script text-xl sm:text-[27px] text-white hover:text-[#EB233C] transition leading-none focus:outline-none"
+        >
+          Pizz’à Jo
         </a>
 
-        <nav className="hidden lg:flex items-center gap-1" aria-label="Navigation principale">
+        {/* Bouton d'appel parfaitement centré au milieu de la barre sur mobile & tablette */}
+        <a
+          href={cleanTel}
+          aria-label={`Appeler le ${phone}`}
+          className="lg:hidden absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 rounded-full bg-[#EB233C] px-3.5 sm:px-4 py-2 text-[13px] sm:text-sm font-bold tracking-wide text-white shadow-sm active:scale-95 hover:bg-[#d11d34] transition whitespace-nowrap"
+        >
+          <Phone className="h-4 w-4 shrink-0" />
+          <span className="tabular-nums">{phone}</span>
+        </a>
+
+        <nav className="hidden lg:flex items-center gap-6" aria-label="Navigation principale">
           {NAV_LINKS.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-                link.highlight
-                  ? 'bg-red-600/15 text-red-400 hover:bg-red-600/25 border border-red-500/30 font-semibold'
-                  : 'text-stone-200 hover:bg-white/10 hover:text-white'
-              }`}
+              className="py-1 text-sm font-normal tracking-wide text-stone-200 border-b-2 border-transparent hover:border-[#EB233C] hover:text-white transition"
             >
               {link.label}
             </a>
           ))}
         </nav>
 
-        <div className="hidden sm:flex items-center gap-2.5">
+        <div className="hidden lg:flex items-center">
           <a
             href={cleanTel}
-            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-red-500 transition"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/25 px-4 py-1.5 text-xs font-medium tracking-wide text-white hover:bg-[#EB233C] hover:border-[#EB233C] transition"
           >
-            <Phone className="h-4 w-4" />
-            <span>{phone}</span>
+            <Phone className="h-3.5 w-3.5" />
+            <span className="tabular-nums">{phone}</span>
           </a>
         </div>
 
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="lg:hidden inline-flex items-center justify-center rounded-xl p-2 text-stone-200 hover:bg-white/10"
+          className="lg:hidden inline-flex items-center justify-center rounded-lg p-2 text-white/90 hover:bg-white/10"
           aria-label={open ? 'Fermer le menu' : 'Ouvrir le menu'}
           aria-expanded={open}
         >
@@ -62,7 +71,7 @@ export function Navbar({ phone }: { phone: string }) {
 
       {open && (
         <nav
-          className="lg:hidden border-t border-white/10 bg-[#181615] px-4 py-3 space-y-1"
+          className="lg:hidden border-t border-white/10 bg-[#171412] px-6 py-5 space-y-2"
           aria-label="Menu mobile"
         >
           {NAV_LINKS.map((link) => (
@@ -70,56 +79,13 @@ export function Navbar({ phone }: { phone: string }) {
               key={link.href}
               href={link.href}
               onClick={() => setOpen(false)}
-              className={`block rounded-xl px-3.5 py-2.5 text-base font-medium ${
-                link.highlight
-                  ? 'bg-red-600/20 text-red-300 font-semibold'
-                  : 'text-stone-100 hover:bg-white/10'
-              }`}
+              className="block py-2 text-base font-normal text-white/90 hover:text-[#EB233C] transition"
             >
               {link.label}
             </a>
           ))}
-          <a
-            href={cleanTel}
-            onClick={() => setOpen(false)}
-            className="mt-2 flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-base font-bold text-white"
-          >
-            <Phone className="h-4 w-4" />
-            Commander : {phone}
-          </a>
         </nav>
       )}
     </header>
-  );
-}
-
-export function MobileActionDock({ phone }: { phone: string }) {
-  const cleanTel = `tel:${phone.replace(/\s+/g, '')}`;
-  return (
-    <div className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-[#141211]/95 backdrop-blur-md border-t border-white/15 px-3 py-2 shadow-2xl">
-      <div className="grid grid-cols-3 gap-2">
-        <a
-          href="#carte"
-          className="flex flex-col items-center justify-center rounded-xl bg-white/10 py-2 text-xs font-semibold text-stone-100 active:scale-95 transition"
-        >
-          <Pizza className="h-4 w-4 mb-0.5 text-amber-400" />
-          La Carte
-        </a>
-        <a
-          href="#distributeur"
-          className="flex flex-col items-center justify-center rounded-xl bg-white/10 py-2 text-xs font-semibold text-stone-100 active:scale-95 transition"
-        >
-          <Store className="h-4 w-4 mb-0.5 text-red-400" />
-          Distributeur 24/7
-        </a>
-        <a
-          href={cleanTel}
-          className="flex flex-col items-center justify-center rounded-xl bg-red-600 py-2 text-xs font-bold text-white shadow-md active:scale-95 transition"
-        >
-          <Phone className="h-4 w-4 mb-0.5" />
-          Appeler
-        </a>
-      </div>
-    </div>
   );
 }

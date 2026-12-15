@@ -13,6 +13,24 @@
   }
 }
 
+.public-site {
+  background-color: #ffffff;
+  color: #242424;
+  font-family: "Work Sans", system-ui, -apple-system, sans-serif;
+}
+
+.font-script {
+  font-family: "Oleo Script Swash Caps", Georgia, cursive;
+}
+
+.section-heading {
+  font-family: "Oleo Script Swash Caps", Georgia, cursive;
+  display: inline-block;
+  border-bottom: 2px solid #eb233c;
+  padding-bottom: 0.35rem;
+  line-height: 1.25;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
