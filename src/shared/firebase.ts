@@ -10,6 +10,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { DEFAULT_CATALOG } from './defaultCatalog';
+import { announcementsCollection, releasesCollection } from './environment';
 import type { AnnouncementRecord, CatalogData } from './types';
 import { sanitizeCatalogData } from './validation';
 
@@ -37,7 +38,7 @@ export async function fetchActivePublicCatalog(): Promise<{
   try {
     const nowTs = Timestamp.now();
     const q = query(
-      collection(db, 'catalog_releases'),
+      collection(db, releasesCollection),
       where('status', '==', 'published'),
       where('effectiveAt', '<=', nowTs),
       orderBy('effectiveAt', 'desc'),
@@ -92,7 +93,7 @@ export async function fetchActiveAnnouncements(): Promise<AnnouncementRecord[]> 
     const nowMs = Date.now();
     const nowTs = Timestamp.fromMillis(nowMs);
     const q = query(
-      collection(db, 'announcements'),
+      collection(db, announcementsCollection),
       where('startsAt', '<=', nowTs),
       orderBy('startsAt', 'desc'),
       limit(20)

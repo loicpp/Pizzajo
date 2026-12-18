@@ -1,6 +1,22 @@
 {
   "indexes": [
     {
+      "collectionGroup": "dev_catalog_releases",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "effectiveAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "preprod_catalog_releases",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "effectiveAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "catalog_releases",
       "queryScope": "COLLECTION",
       "fields": [

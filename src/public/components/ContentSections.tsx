@@ -10,10 +10,10 @@ import {
 import type { ContactInfo, DaySchedule } from '../../shared/types';
 
 const GALLERY_IMAGES = [
-  { src: '/images/galerie-1.webp', alt: 'Pizzas artisanales La Pizz’à Jo fraîchement sorties du four' },
-  { src: '/images/galerie-2.webp', alt: 'Préparation artisanale à La Pizz’à Jo' },
-  { src: '/images/galerie-3.webp', alt: 'Savoir-faire et garnitures généreuses La Pizz’à Jo' },
-  { src: '/images/galerie-4.webp', alt: 'Intérieur et ambiance conviviale de La Pizz’à Jo' },
+  { src: './images/galerie-1.webp', alt: 'Pizzas artisanales La Pizz’à Jo fraîchement sorties du four' },
+  { src: './images/galerie-2.webp', alt: 'Préparation artisanale à La Pizz’à Jo' },
+  { src: './images/galerie-3.webp', alt: 'Savoir-faire et garnitures généreuses La Pizz’à Jo' },
+  { src: './images/galerie-4.webp', alt: 'Intérieur et ambiance conviviale de La Pizz’à Jo' },
 ];
 
 export function GallerySection() {
@@ -356,7 +356,7 @@ export function StorySection() {
 
           <div className="md:col-span-4 flex justify-center">
             <img
-              src="/images/jo-moustache.webp"
+              src="./images/jo-moustache.webp"
               alt="Jo DeStLo et sa célèbre moustache"
               loading="lazy"
               className="w-40 sm:w-48 h-auto object-contain opacity-90"
@@ -373,17 +373,17 @@ export function Footer({ contact }: { contact: ContactInfo }) {
   return (
     <footer className="bg-[#1C1917] text-stone-400 border-t border-white/10 py-9 px-4">
       <div className="mx-auto max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm font-light">
-        <p>
-          <span className="font-script text-base text-white mr-2.5">Pizz’à Jo</span>
-          <span>
-            {contact.addressLine1}, {contact.addressLine2}
+        <p className="text-center sm:text-left">
+          <span className="block font-script text-base text-white sm:inline sm:mr-2.5">Pizz’à Jo</span>
+          <span className="text-[11px] sm:text-sm">
+            {contact.addressLine1}, <span className="inline-block">{contact.addressLine2}</span>
           </span>
         </p>
 
         <div className="flex items-center gap-4">
           <span>© {year} La Pizz’à Jo</span>
           <a
-            href="/admin/"
+            href="./admin/"
             className="text-stone-500 hover:text-stone-200 transition"
           >
             Admin

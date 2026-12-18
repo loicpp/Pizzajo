@@ -477,7 +477,7 @@ export function evaluateLiveSiteStatuses(params: {
             id: `holiday-${holidayId}-${dateStr}`,
             tone: 'positive',
             title: `Ouverture jour férié — ${shortLabel}`,
-            message: `La Pizz’à Jo sera ouverte le ${formatDateStrFrench(dateStr, true)}${hoursSuffix} ! Pensez à réserver au ${params.phone}.`,
+            message: `La Pizz’à Jo sera ouverte le ${formatDateStrFrench(dateStr, true)}${hoursSuffix} !`,
             ctaLabel: 'Voir nos horaires',
             ctaTarget: '#horaires',
             dismissible: true,

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && node scripts/check-size-budget.mjs",
+    "build:preprod": "tsc -b && vite build --mode preprod && node scripts/check-size-budget.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "optimize-images": "node scripts/optimize-images.mjs"

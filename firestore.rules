@@ -179,18 +179,26 @@ service cloud.firestore {
     // Collection Rules
     // ===============================================================
 
-    match /catalog_releases/{releaseId} {
-      allow read: if (
+    match /{collectionId}/{documentId} {
+      function isCatalog() {
+        return collectionId in ['catalog_releases', 'preprod_catalog_releases', 'dev_catalog_releases'];
+      }
+
+      function isAnnouncement() {
+        return collectionId in ['announcements', 'preprod_announcements', 'dev_announcements'];
+      }
+
+      allow read: if isCatalog() && ((
         resource.data.status == 'published' &&
         resource.data.effectiveAt <= request.time + duration.value(5, 'm')
-      ) || isAdmin();
+      ) || isAdmin());
 
-      allow create: if isAdmin() &&
+      allow create: if isCatalog() && isAdmin() &&
                     isValidCatalogRelease(request.resource.data) &&
                     isRecent(request.resource.data.createdAt) &&
                     request.resource.data.createdByUid == request.auth.uid;
 
-      allow update: if isAdmin() &&
+      allow update: if isCatalog() && isAdmin() &&
                     isValidCatalogRelease(request.resource.data) &&
                     request.resource.data.catalog == resource.data.catalog &&
                     request.resource.data.versionNumber == resource.data.versionNumber &&
@@ -203,23 +211,20 @@ service cloud.firestore {
                       resource.data.effectiveAt > request.time
                     );
 
-      allow delete: if isAdmin();
-    }
+      allow read: if isAnnouncement() &&
+                     (resource.data.startsAt <= request.time + duration.value(24, 'h') || isAdmin());
 
-    match /announcements/{announcementId} {
-      allow read: if resource.data.startsAt <= request.time + duration.value(24, 'h') || isAdmin();
-
-      allow create: if isAdmin() &&
+      allow create: if isAnnouncement() && isAdmin() &&
                     isValidAnnouncement(request.resource.data) &&
                     isRecent(request.resource.data.createdAt) &&
                     request.resource.data.createdByUid == request.auth.uid;
 
-      allow update: if isAdmin() &&
+      allow update: if isAnnouncement() && isAdmin() &&
                     isValidAnnouncement(request.resource.data) &&
                     request.resource.data.createdAt == resource.data.createdAt &&
                     request.resource.data.createdByUid == resource.data.createdByUid;
 
-      allow delete: if isAdmin();
+      allow delete: if (isCatalog() || isAnnouncement()) && isAdmin();
     }
 
     match /{document=**} {

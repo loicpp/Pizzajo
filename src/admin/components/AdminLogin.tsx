@@ -37,7 +37,7 @@ export function AdminLogin() {
     <div className="min-h-screen bg-[#141211] flex flex-col justify-center px-4 py-12">
       <div className="mx-auto w-full max-w-md">
         <div className="text-center mb-8">
-          <a href="/" className="inline-block mb-3">
+          <a href="../" className="inline-block mb-3">
             <BrandLogo />
           </a>
           <h1 className="text-2xl font-black text-white">Espace Administrateur</h1>
@@ -100,7 +100,7 @@ export function AdminLogin() {
           </button>
 
           <div className="flex justify-end pt-2 text-xs">
-            <a href="/" className="inline-flex items-center gap-1 font-semibold text-red-600 hover:text-red-700">
+            <a href="../" className="inline-flex items-center gap-1 font-semibold text-red-600 hover:text-red-700">
               <ArrowLeft className="h-3.5 w-3.5" />
               Retour au site
             </a>

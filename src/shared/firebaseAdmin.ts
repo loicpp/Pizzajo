@@ -19,6 +19,7 @@ import {
 } from 'firebase/firestore';
 import { MAX_BACKUPS_TO_KEEP, selectBackupsToPrune } from './catalogDiff';
 import { db, firebaseApp, mapFirestoreDocToAnnouncement } from './firebase';
+import { announcementsCollection, releasesCollection } from './environment';
 import { computeEffectiveWindowMs } from './statusEngine';
 import type {
   AnnouncementInput,
@@ -38,7 +39,7 @@ export const auth = getAuth(firebaseApp);
 export { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User };
 
 export async function fetchAllCatalogReleasesAdmin(): Promise<CatalogReleaseRecord[]> {
-  const q = query(collection(db, 'catalog_releases'), orderBy('versionNumber', 'desc'));
+  const q = query(collection(db, releasesCollection), orderBy('versionNumber', 'desc'));
   const snap = await getDocs(q);
   return snap.docs.map((d) => {
     const raw = d.data();
@@ -79,7 +80,7 @@ export async function createCatalogReleaseAdmin(params: {
   const summary =
     params.changeSummary.trim().slice(0, 300) || `Mise à jour v${params.nextVersionNumber}`;
 
-  const docRef = await addDoc(collection(db, 'catalog_releases'), {
+  const docRef = await addDoc(collection(db, releasesCollection), {
     versionNumber: Math.round(params.nextVersionNumber),
     status: 'published',
     effectiveAt: effectiveTs,
@@ -107,13 +108,13 @@ export async function updateReleaseStatusOrScheduleAdmin(params: {
 }): Promise<void> {
   const { release, newStatus, newEffectiveAtMs } = params;
   if (newEffectiveAtMs !== undefined) {
-    await updateDoc(doc(db, 'catalog_releases', release.id), {
+    await updateDoc(doc(db, releasesCollection, release.id), {
       status: newStatus,
       effectiveAt: Timestamp.fromMillis(newEffectiveAtMs),
       updatedAt: serverTimestamp(),
     });
   } else {
-    await updateDoc(doc(db, 'catalog_releases', release.id), {
+    await updateDoc(doc(db, releasesCollection, release.id), {
       status: newStatus,
       updatedAt: serverTimestamp(),
     });
@@ -121,7 +122,7 @@ export async function updateReleaseStatusOrScheduleAdmin(params: {
 }
 
 export async function deleteCatalogReleaseAdmin(releaseId: string): Promise<void> {
-  await deleteDoc(doc(db, 'catalog_releases', releaseId));
+  await deleteDoc(doc(db, releasesCollection, releaseId));
 }
 
 export async function pruneExcessBackupsAdmin(
@@ -130,13 +131,13 @@ export async function pruneExcessBackupsAdmin(
   const all = await fetchAllCatalogReleasesAdmin();
   const toDelete = selectBackupsToPrune(all, Date.now(), maxKeep);
   for (const oldRel of toDelete) {
-    await deleteDoc(doc(db, 'catalog_releases', oldRel.id));
+    await deleteDoc(doc(db, releasesCollection, oldRel.id));
   }
   return toDelete.length;
 }
 
 export async function fetchAllAnnouncementsAdmin(): Promise<AnnouncementRecord[]> {
-  const q = query(collection(db, 'announcements'), orderBy('createdAt', 'desc'));
+  const q = query(collection(db, announcementsCollection), orderBy('createdAt', 'desc'));
   const snap = await getDocs(q);
   return snap.docs
     .map((d) => mapFirestoreDocToAnnouncement(d.id, d.data()))
@@ -172,7 +173,7 @@ export async function createAnnouncementAdmin(
 ): Promise<string> {
   const payload = buildSanitizedAnnouncementPayload(input);
 
-  const docRef = await addDoc(collection(db, 'announcements'), {
+  const docRef = await addDoc(collection(db, announcementsCollection), {
     ...payload,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -188,12 +189,12 @@ export async function updateAnnouncementAdmin(
   const payload = buildSanitizedAnnouncementPayload(input);
 
   // Ne pas réécrire createdAt ni createdByUid pour préserver les nanosecondes exactes du Timestamp original
-  await updateDoc(doc(db, 'announcements', existing.id), {
+  await updateDoc(doc(db, announcementsCollection, existing.id), {
     ...payload,
     updatedAt: serverTimestamp(),
   });
 }
 
 export async function deleteAnnouncementAdmin(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'announcements', id));
+  await deleteDoc(doc(db, announcementsCollection, id));
 }

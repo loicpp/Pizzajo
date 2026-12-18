@@ -27,7 +27,7 @@ export function HeroSection({
       className="relative flex flex-col justify-center overflow-hidden bg-[#161414] text-white"
     >
       <img
-        src="/images/hero-bg.webp"
+        src="./images/hero-bg.webp"
         alt="Pizzas artisanales La Pizz'à Jo"
         className="absolute inset-0 h-full w-full object-cover object-center"
         fetchPriority="high"

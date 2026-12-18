@@ -1,5 +1,6 @@
 import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { environmentLabel } from '../shared/environment';
 import '../styles.css';
 import {
   CalendarClock,
@@ -203,7 +204,7 @@ export function AdminDashboard({ user }: { user: User }) {
 
           <div className="flex items-center gap-3 text-xs sm:text-sm">
             <a
-              href="/"
+              href="../"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 font-semibold text-stone-200 hover:bg-white/20"
@@ -552,6 +553,7 @@ const adminRootEl = document.getElementById('admin-root');
 if (adminRootEl) {
   createRoot(adminRootEl).render(
     <StrictMode>
+      {environmentLabel && <div className="bg-amber-300 text-center text-sm font-bold text-stone-900">{environmentLabel} — données de test</div>}
       <AdminRoot />
     </StrictMode>
   );

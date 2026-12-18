@@ -159,7 +159,7 @@ describe('firebaseAdmin service functions', () => {
 
     await updateReleaseStatusOrScheduleAdmin({ release: rel, newStatus: 'cancelled' });
     expect(firestoreMocks.updateDoc).toHaveBeenCalledWith(
-      { __doc: 'catalog_releases/rel-9' },
+      { __doc: 'dev_catalog_releases/rel-9' },
       expect.objectContaining({ status: 'cancelled' })
     );
 
@@ -169,12 +169,12 @@ describe('firebaseAdmin service functions', () => {
       newEffectiveAtMs: 222222,
     });
     expect(firestoreMocks.updateDoc).toHaveBeenLastCalledWith(
-      { __doc: 'catalog_releases/rel-9' },
+      { __doc: 'dev_catalog_releases/rel-9' },
       expect.objectContaining({ status: 'published', effectiveAt: { __tsMs: 222222 } })
     );
 
     await deleteCatalogReleaseAdmin('rel-9');
-    expect(firestoreMocks.deleteDoc).toHaveBeenCalledWith({ __doc: 'catalog_releases/rel-9' });
+    expect(firestoreMocks.deleteDoc).toHaveBeenCalledWith({ __doc: 'dev_catalog_releases/rel-9' });
   });
 
   it('fetches announcements and filters out malformed records missing dates', async () => {
@@ -255,11 +255,11 @@ describe('firebaseAdmin service functions', () => {
       message: '  Nouveau message  ',
     });
     expect(firestoreMocks.updateDoc).toHaveBeenCalledWith(
-      { __doc: 'announcements/ann-1' },
+      { __doc: 'dev_announcements/ann-1' },
       expect.objectContaining({ title: 'Nouveau titre', message: 'Nouveau message', style: 'warning' })
     );
 
     await deleteAnnouncementAdmin('ann-1');
-    expect(firestoreMocks.deleteDoc).toHaveBeenCalledWith({ __doc: 'announcements/ann-1' });
+    expect(firestoreMocks.deleteDoc).toHaveBeenCalledWith({ __doc: 'dev_announcements/ann-1' });
   });
 });

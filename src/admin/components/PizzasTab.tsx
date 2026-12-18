@@ -223,17 +223,9 @@ export function PizzasTab({
     ) {
       return;
     }
-    const remaining = catalog.pizzas.filter((p) => p.id !== pizza.id);
-    const siblings = remaining
-      .filter((p) => p.categoryId === pizza.categoryId)
-      .sort((a, b) => a.order - b.order);
-    const orderMap = new Map(siblings.map((p, idx) => [p.id, idx + 1]));
-
     onChange({
       ...catalog,
-      pizzas: remaining.map((p) =>
-        orderMap.has(p.id) ? { ...p, order: orderMap.get(p.id)! } : p
-      ),
+      pizzas: catalog.pizzas.filter((p) => p.id !== pizza.id),
     });
   };
 
@@ -268,7 +260,8 @@ export function PizzasTab({
       if (fromIdx < 0 || toIdx < 0) return;
 
       const reordered = reorderArray(siblings, fromIdx, toIdx);
-      const orderById = new Map(reordered.map((p, idx) => [p.id, idx + 1]));
+      // Réutiliser les rangs existants, même après une suppression.
+      const orderById = new Map(reordered.map((p, idx) => [p.id, siblings[idx].order]));
 
       onChange({
         ...catalog,
@@ -277,9 +270,6 @@ export function PizzasTab({
         ),
       });
     } else {
-      const oldSiblings = catalog.pizzas
-        .filter((p) => p.categoryId === dragged.categoryId && p.id !== dragged.id)
-        .sort((a, b) => a.order - b.order);
       const newSiblings = catalog.pizzas
         .filter((p) => p.categoryId === target.categoryId)
         .sort((a, b) => a.order - b.order);
@@ -290,8 +280,10 @@ export function PizzasTab({
         categoryId: target.categoryId,
       });
 
-      const oldOrderMap = new Map(oldSiblings.map((p, idx) => [p.id, idx + 1]));
-      const newOrderMap = new Map(updatedNewSiblings.map((p, idx) => [p.id, idx + 1]));
+      const lastOrder = newSiblings[newSiblings.length - 1].order;
+      const newOrderMap = new Map(updatedNewSiblings.map((p, idx) => [
+        p.id, newSiblings[idx]?.order ?? lastOrder + 1,
+      ]));
 
       onChange({
         ...catalog,
@@ -302,9 +294,6 @@ export function PizzasTab({
               categoryId: target.categoryId,
               order: newOrderMap.get(p.id) ?? 1,
             };
-          }
-          if (oldOrderMap.has(p.id)) {
-            return { ...p, order: oldOrderMap.get(p.id)! };
           }
           if (newOrderMap.has(p.id)) {
             return { ...p, order: newOrderMap.get(p.id)! };

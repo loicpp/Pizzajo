@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { environmentLabel } from '../shared/environment';
 import '../styles.css';
 import { DEFAULT_CATALOG } from '../shared/defaultCatalog';
 import { fetchActiveAnnouncements, fetchActivePublicCatalog } from '../shared/firebase';
@@ -118,6 +119,7 @@ const publicRootEl = document.getElementById('root');
 if (publicRootEl) {
   createRoot(publicRootEl).render(
     <StrictMode>
+      {environmentLabel && <div className="pointer-events-none fixed bottom-1 left-1 z-50 rounded bg-amber-300 px-2 text-xs font-bold text-stone-900">{environmentLabel}</div>}
       <PublicApp />
     </StrictMode>
   );

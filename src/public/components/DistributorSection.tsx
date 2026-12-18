@@ -19,8 +19,8 @@ export function DistributorSection({
           <div className="md:col-span-5">
             <div className="mx-auto max-w-sm overflow-hidden rounded-2xl shadow-md bg-white">
               <img
-                src="/images/distributeur.webp"
-                srcSet="/images/distributeur-sm.webp 640w, /images/distributeur.webp 1200w"
+                src="./images/distributeur.webp"
+                srcSet="./images/distributeur-sm.webp 640w, ./images/distributeur.webp 1200w"
                 sizes="(max-width: 768px) 92vw, 400px"
                 alt="Distributeur automatique de pizzas artisanales La Pizz'à Jo à Saint-Laurent-de-Chamousset"
                 loading="lazy"
