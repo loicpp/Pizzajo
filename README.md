@@ -60,10 +60,10 @@ Autoriser la branche `newgen` dans l’environnement `github-pages` si les dépl
 Chaque push sur `newgen` lance les tests, compile le site et publie `dist/` si tout réussit.
 Le workflow `GitHub Pages` peut aussi être lancé manuellement depuis Actions.
 
-- Site : https://loicpp.github.io/Pizzajo/
-- Administration : https://loicpp.github.io/Pizzajo/admin/
+- Site : https://git.loicpp.fr/Pizzajo/
+- Administration : https://git.loicpp.fr/Pizzajo/admin/
 
-Vérifier les domaines autorisés dans Firebase Authentication (`loicpp.github.io`)
+Vérifier les domaines autorisés dans Firebase Authentication (`git.loicpp.fr`)
 et les règles Firestore avant publication. Le workflow OVH reste déclenché par les tags `v*`.
 
 ## Compilation & Déploiement sur votre hébergeur (OVH, Hostinger, etc.)
