@@ -6,10 +6,7 @@ const NAV_LINKS = [
   { href: '#accueil', label: 'Accueil' },
   { href: '#carte', label: 'Carte' },
   { href: '#distributeur', label: 'Distributeur 24/7' },
-  { href: '#apercu', label: 'Aperçu' },
-  { href: '#avis', label: 'Avis' },
   { href: '#horaires', label: 'Horaires' },
-  { href: '#histoire', label: 'Histoire' },
   { href: '#contact', label: 'Contact' },
 ];
 
