@@ -1,0 +1,20 @@
+{
+  "kind": "identitytoolkit#DownloadAccountResponse",
+  "users": [
+    {
+      "localId": "local-admin",
+      "email": "admin@pizzajo.test",
+      "emailVerified": true,
+      "salt": "fakeSaltLocal",
+      "passwordHash": "fakeHash:salt=fakeSaltLocal:password=pizzajo-local",
+      "providerUserInfo": [
+        {
+          "providerId": "password",
+          "email": "admin@pizzajo.test",
+          "federatedId": "admin@pizzajo.test",
+          "rawId": "admin@pizzajo.test"
+        }
+      ]
+    }
+  ]
+}

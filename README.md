@@ -6,12 +6,20 @@ La production et la préproduction utilisent chacune leur propre projet Firebase
 
 ```bash
 npm ci
-npm run emulators
+npm run dev
 ```
 
-Avec Node 22 et Java 21 ou supérieur, laisser les émulateurs tourner et lancer `npm run dev` dans un second terminal.
-Créer un utilisateur de test dans Authentication sur `http://127.0.0.1:4000/`.
-Le projet local `demo-pizzajo` est éphémère. Ouvrir le site sur la même machine que les émulateurs.
+Avec Node 22 et Java 21 ou supérieur, `npm run dev` démarre Firebase et Vite dans le même terminal.
+Arrêter les éventuels serveurs précédents avant le lancement. Ctrl+C arrête les deux services.
+À chaque démarrage, Firebase importe le compte de test depuis `emulator-seed/`.
+Connexion locale : `admin@pizzajo.test` / `pizzajo-local`. Ces identifiants sont publics et réservés à l’émulateur.
+Console des émulateurs : `http://127.0.0.1:4000/`.
+Le projet local `demo-pizzajo` est éphémère. `npm run emulators` reste disponible pour Firebase seul.
+
+Pour tester sur téléphone : `npm run dev -- --lan` (équivalent à `npm run dev -- --host 0.0.0.0`).
+Ouvrir l’adresse réseau affichée par Vite, avec `/admin/` pour l’administration.
+Vite relaie les appels Auth et Firestore sur le port 5173. Utiliser uniquement sur un réseau de confiance :
+les appareils connectés peuvent accéder au site et aux données de test.
 
 - Vitrine publique : `http://localhost:5173/`
 - Interface administrateur : `http://localhost:5173/admin/`

@@ -23,6 +23,13 @@ function webConfig(mode: string) {
 }
 
 export default defineConfig(({ mode }) => ({
+  server: mode === 'development' ? {
+    proxy: {
+      '^/(identitytoolkit|securetoken)\\.googleapis\\.com/': 'http://127.0.0.1:9099',
+      '^/google\\.firestore\\.v1\\.Firestore/': 'http://127.0.0.1:8080',
+      '/v1/projects/demo-pizzajo/databases/': 'http://127.0.0.1:8080',
+    },
+  } : undefined,
   define: { 'import.meta.env.VITE_FIREBASE_WEB': JSON.stringify(webConfig(mode)) },
   base: './',
   plugins: [react(), tailwindcss()],

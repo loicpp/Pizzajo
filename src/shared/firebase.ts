@@ -19,7 +19,9 @@ export const firebaseConfig = import.meta.env.VITE_FIREBASE_WEB;
 
 export const firebaseApp = initializeApp(firebaseConfig);
 export const db = getFirestore(firebaseApp);
-if (import.meta.env.MODE === 'development') connectFirestoreEmulator(db, '127.0.0.1', 8080);
+if (import.meta.env.MODE === 'development') {
+  connectFirestoreEmulator(db, window.location.hostname, Number(window.location.port));
+}
 
 export function normalizeLoadedCatalog(rawCatalog: CatalogData): CatalogData {
   return sanitizeCatalogData(rawCatalog);

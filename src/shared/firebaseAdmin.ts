@@ -36,7 +36,7 @@ import {
 } from './validation';
 
 export const auth = getAuth(firebaseApp);
-if (import.meta.env.MODE === 'development') connectAuthEmulator(auth, 'http://127.0.0.1:9099');
+if (import.meta.env.MODE === 'development') connectAuthEmulator(auth, window.location.origin);
 
 export { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User };
 
