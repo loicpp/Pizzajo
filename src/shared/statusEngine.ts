@@ -1,4 +1,9 @@
-import { formatHolidayHoursSummary, parseOpenHolidayEntry } from './scheduleUtils';
+import {
+  formatHolidayHoursSummary,
+  parseOpenHolidayEntry,
+  parseSpecialHoursString,
+} from './scheduleUtils';
+import { formatPhoneForDisplay, toTelHref } from './textFormat';
 import type {
   AnnouncementInput,
   AnnouncementRecord,
@@ -83,7 +88,7 @@ export function computeEffectiveWindowMs(input: AnnouncementInput): {
   endsAtMs: number;
 } {
   const leadDays =
-    input.kind === 'closure'
+    input.kind === 'closure' || input.kind === 'special_hours'
       ? Math.max(0, Math.min(10, Math.round(input.announceDaysBefore || 0)))
       : 0;
   const displayStartDate = addDaysToDateStr(input.startDate, -leadDays);
@@ -263,6 +268,55 @@ export function renderAnnouncementInputAsBanner(
     };
   }
 
+  if (input.kind === 'special_hours') {
+    const singleDay = input.startDate === input.endDate;
+    const { lunch, dinner } = parseSpecialHoursString(input.message);
+    const hoursSummary = formatHolidayHoursSummary(lunch, dinner);
+    const customLabel = input.title.trim();
+    const hoursText = hoursSummary || 'horaires à préciser';
+
+    if (phase === 'pre_announce') {
+      const baseMsg = singleDay
+        ? `La Pizz’à Jo sera exceptionnellement ouverte le ${formatDateStrFrench(
+            input.startDate,
+            true
+          )} (${hoursText}).`
+        : `Horaires exceptionnels du ${formatDateStrFrench(
+            input.startDate
+          )} au ${formatDateStrFrench(input.endDate)} inclus : ${hoursText}.`;
+      return {
+        id,
+        tone: 'positive',
+        title: customLabel
+          ? `Ouverture exceptionnelle — ${customLabel}`
+          : 'Ouverture exceptionnelle à venir',
+        message: baseMsg,
+        ctaLabel: 'Voir nos horaires',
+        ctaTarget: '#horaires',
+        dismissible: true,
+      };
+    }
+
+    const baseMsg = singleDay
+      ? `La Pizz’à Jo est ouverte aujourd’hui (${formatDateStrFrench(
+          input.startDate
+        )}) avec des horaires exceptionnels : ${hoursText}.`
+      : `Horaires exceptionnels du ${formatDateStrFrench(
+          input.startDate
+        )} au ${formatDateStrFrench(input.endDate)} inclus : ${hoursText}.`;
+    return {
+      id,
+      tone: 'positive',
+      title: customLabel
+        ? `Horaires exceptionnels — ${customLabel}`
+        : 'Ouvert aujourd’hui (horaires exceptionnels)',
+      message: baseMsg,
+      ctaLabel: 'Voir nos horaires',
+      ctaTarget: '#horaires',
+      dismissible: true,
+    };
+  }
+
   // 'custom_info'
   return {
     id,
@@ -282,6 +336,16 @@ export interface UpcomingOpenHoliday {
   dinner: TimeSlot | null;
 }
 
+export interface UpcomingSpecialHours {
+  id: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  isToday: boolean;
+  lunch: TimeSlot | null;
+  dinner: TimeSlot | null;
+}
+
 export interface UpcomingDayClosure {
   dayIndex: number; // 1 = Lundi .. 7 = Dimanche
   dateStr: string;
@@ -296,7 +360,12 @@ export interface EvaluatedLiveStatuses {
   openHolidayTodayLabel: string;
   openHolidayTodayLunch: TimeSlot | null;
   openHolidayTodayDinner: TimeSlot | null;
+  isSpecialHoursToday: boolean;
+  specialHoursTodayLabel: string;
+  specialHoursTodayLunch: TimeSlot | null;
+  specialHoursTodayDinner: TimeSlot | null;
   upcomingOpenHolidays: UpcomingOpenHoliday[];
+  upcomingSpecialHours: UpcomingSpecialHours[];
   upcomingClosuresByDayIndex: Record<number, UpcomingDayClosure>;
   distributorStatusMode: DistributorStatusMode;
   distributorStatusText: string;
@@ -333,6 +402,9 @@ export function getAnnouncementDisplayPriority(
     if (input.style === 'positive') return 6;
     return 7;
   }
+  if (input.kind === 'special_hours') {
+    return phase === 'active' ? 8 : 9;
+  }
   return 8;
 }
 
@@ -355,8 +427,14 @@ export function evaluateLiveSiteStatuses(params: {
 
   let isPizzeriaExceptionallyClosedToday = false;
   let activeClosureTitle = '';
+  let isSpecialHoursToday = false;
+  let specialHoursTodayLabel = '';
+  let specialHoursTodayLunch: TimeSlot | null = null;
+  let specialHoursTodayDinner: TimeSlot | null = null;
+  const upcomingSpecialHours: UpcomingSpecialHours[] = [];
   let distributorStatusMode: DistributorStatusMode = 'available';
   let distributorStatusText = 'Distributeur en service 24h/24';
+  const displayPhone = formatPhoneForDisplay(params.phone);
 
   // Dates couvertes par une fermeture exceptionnelle pour ne pas annoncer un jour férié ouvert pendant des congés
   const closureRanges: { start: string; end: string }[] = [];
@@ -417,6 +495,35 @@ export function evaluateLiveSiteStatuses(params: {
           endDate: rec.endDate,
         });
       }
+    } else if (rec.kind === 'special_hours') {
+      if (params.announcements.some((other) =>
+        other.kind === 'closure' &&
+        datesOverlap(other.startDate, other.endDate, rec.startDate, rec.endDate)
+      )) continue;
+      const { lunch, dinner } = parseSpecialHoursString(rec.message);
+      const isTodayInPeriod = todayStr >= rec.startDate && todayStr <= rec.endDate;
+      const phase = isTodayInPeriod ? 'active' : 'pre_announce';
+      rankedBanners.push({
+        banner: renderAnnouncementInputAsBanner(rec.id, rec, phase),
+        priority: getAnnouncementDisplayPriority(rec, phase),
+        startDate: rec.startDate,
+        endDate: rec.endDate,
+      });
+      upcomingSpecialHours.push({
+        id: rec.id,
+        label: rec.title.trim() || 'Ouverture exceptionnelle',
+        startDate: rec.startDate,
+        endDate: rec.endDate,
+        isToday: isTodayInPeriod,
+        lunch,
+        dinner,
+      });
+      if (isTodayInPeriod && !isSpecialHoursToday) {
+        isSpecialHoursToday = true;
+        specialHoursTodayLabel = rec.title.trim() || 'Horaires exceptionnels';
+        specialHoursTodayLunch = lunch;
+        specialHoursTodayDinner = dinner;
+      }
     }
   }
 
@@ -434,11 +541,13 @@ export function evaluateLiveSiteStatuses(params: {
     const overlapsClosure = closureRanges.some(
       (r) => dateStr >= r.start && dateStr <= r.end
     );
-    if (overlapsClosure) continue;
+    if (overlapsClosure || upcomingSpecialHours.some(
+      (special) => special.startDate <= dateStr && dateStr <= special.endDate
+    )) continue;
 
     const announceStart = addDaysToDateStr(dateStr, -10);
     if (todayStr >= announceStart && todayStr <= dateStr) {
-      const cleanTel = `tel:${params.phone.replace(/\s+/g, '')}`;
+      const cleanTel = toTelHref(displayPhone);
       const hoursSummary = formatHolidayHoursSummary(parsedHoliday.lunch, parsedHoliday.dinner);
       const hoursSuffix = hoursSummary ? ` (${hoursSummary})` : '';
       const isToday = todayStr === dateStr;
@@ -462,8 +571,8 @@ export function evaluateLiveSiteStatuses(params: {
             id: `holiday-${holidayId}-${dateStr}`,
             tone: 'positive',
             title: `Ouvert aujourd’hui (${shortLabel})`,
-            message: `La Pizz’à Jo est ouverte en ce jour férié${hoursSuffix} ! Commandes par téléphone au ${params.phone}.`,
-            ctaLabel: `Appeler le ${params.phone}`,
+            message: `La Pizz’à Jo est ouverte en ce jour férié${hoursSuffix} ! Commandes par téléphone au ${displayPhone}.`,
+            ctaLabel: `Appeler le ${displayPhone}`,
             ctaTarget: cleanTel,
             dismissible: true,
           },
@@ -502,6 +611,7 @@ export function evaluateLiveSiteStatuses(params: {
   const banners = rankedBanners.map((r) => r.banner);
 
   upcomingOpenHolidays.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+  upcomingSpecialHours.sort((a, b) => a.startDate.localeCompare(b.startDate));
 
   // Repère sur les 7 prochains jours (aujourd'hui J .. J+6) les jours couverts par une fermeture annoncée/active
   const upcomingClosuresByDayIndex: Record<number, UpcomingDayClosure> = {};
@@ -530,7 +640,12 @@ export function evaluateLiveSiteStatuses(params: {
     openHolidayTodayLabel,
     openHolidayTodayLunch,
     openHolidayTodayDinner,
+    isSpecialHoursToday,
+    specialHoursTodayLabel,
+    specialHoursTodayLunch,
+    specialHoursTodayDinner,
     upcomingOpenHolidays,
+    upcomingSpecialHours,
     upcomingClosuresByDayIndex,
     distributorStatusMode,
     distributorStatusText,
@@ -565,6 +680,22 @@ function checkPairConflict(
 
   if (a.kind === 'closure' && b.kind === 'closure') {
     return `Chevauchement de fermetures exceptionnelles (${periodA} et ${periodB}).`;
+  }
+
+  if (a.kind === 'special_hours' && b.kind === 'special_hours') {
+    return `Chevauchement de deux messages d’horaires exceptionnels (${periodA} et ${periodB}).`;
+  }
+
+  const closureForSpecial = a.kind === 'closure' ? a : b.kind === 'closure' ? b : null;
+  const special = a.kind === 'special_hours' ? a : b.kind === 'special_hours' ? b : null;
+  if (closureForSpecial && special) {
+    return `Incohérence : une fermeture exceptionnelle (${formatPeriodShort(
+      closureForSpecial.startDate,
+      closureForSpecial.endDate
+    )}) chevauche une ouverture / des horaires exceptionnels (${formatPeriodShort(
+      special.startDate,
+      special.endDate
+    )}).`;
   }
 
   if (a.kind === 'distributor_state' && b.kind === 'distributor_state') {

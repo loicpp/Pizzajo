@@ -36,6 +36,7 @@ import type {
   CatalogReleaseRecord,
 } from '../shared/types';
 import { AdminLogin } from './components/AdminLogin';
+import { adminError, type AdminError } from './adminError';
 import { AnnouncementsTab } from './components/AnnouncementsTab';
 import { BackupsAndScheduleTab } from './components/BackupsAndScheduleTab';
 import { CategoriesTab, IngredientsTab } from './components/CategoriesAndIngredientsTabs';
@@ -65,7 +66,8 @@ export function AdminDashboard({ user }: { user: User }) {
   const [draftCatalog, setDraftCatalog] = useState<CatalogData>(() => cloneCatalog(DEFAULT_CATALOG));
   const [restoredFromVersion, setRestoredFromVersion] = useState<number>(0);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<AdminError>(null);
+  const [publishError, setPublishError] = useState<AdminError>(null);
 
   // Modale de publication / planification
   const [showPublishModal, setShowPublishModal] = useState(false);
@@ -104,11 +106,7 @@ export function AdminDashboard({ user }: { user: User }) {
         setRestoredFromVersion(0);
       }
     } catch (err: unknown) {
-      setLoadError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger les données Firestore. Vérifiez que les règles Firestore sont déployées.'
-      );
+      setLoadError(adminError(err, 'Impossible de charger les données.'));
     } finally {
       setLoading(false);
     }
@@ -138,6 +136,7 @@ export function AdminDashboard({ user }: { user: User }) {
   );
 
   const openPublishDialog = (mode: 'now' | 'scheduled') => {
+    setPublishError(null);
     setPublishMode(mode);
     setCustomSummary(
       isInitialSeedNeeded && !diff.hasChanges
@@ -150,6 +149,7 @@ export function AdminDashboard({ user }: { user: User }) {
   };
 
   const handleConfirmPublish = async () => {
+    setPublishError(null);
     setPublishing(true);
     try {
       let effectiveAtMs = Date.now();
@@ -180,7 +180,7 @@ export function AdminDashboard({ user }: { user: User }) {
       );
       window.setTimeout(() => setToast(null), 5000);
     } catch (err: unknown) {
-      window.alert(err instanceof Error ? err.message : 'Erreur lors de la publication.');
+      setPublishError(adminError(err, 'Erreur lors de la publication.'));
     } finally {
       setPublishing(false);
     }
@@ -274,11 +274,11 @@ export function AdminDashboard({ user }: { user: User }) {
 
         {loadError && (
           <div className="mb-5 rounded-2xl bg-red-50 border border-red-200 p-4 text-sm text-red-800">
-            <strong>Information Firestore :</strong> {loadError}
+            {loadError}
           </div>
         )}
 
-        {isInitialSeedNeeded && !loading && (
+        {isInitialSeedNeeded && !loading && !loadError && (
           <div className="mb-5 rounded-2xl bg-amber-50 border border-amber-300 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <p className="text-sm font-extrabold text-amber-950">
@@ -424,7 +424,7 @@ export function AdminDashboard({ user }: { user: User }) {
       {/* Modale de validation & planification */}
       {showPublishModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-stone-200 space-y-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl border border-stone-200 space-y-4">
             <h3 className="text-xl font-black text-stone-900">
               {publishMode === 'now'
                 ? `Publier la version v${nextVersionNumber} maintenant`
@@ -471,6 +471,8 @@ export function AdminDashboard({ user }: { user: User }) {
               </label>
               <input
                 type="text"
+                lang="fr"
+                spellCheck={true}
                 maxLength={280}
                 value={customSummary}
                 onChange={(e) => setCustomSummary(e.target.value)}
@@ -494,6 +496,7 @@ export function AdminDashboard({ user }: { user: User }) {
               </div>
             )}
 
+            {publishError && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{publishError}</div>}
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
@@ -553,8 +556,10 @@ const adminRootEl = document.getElementById('admin-root');
 if (adminRootEl) {
   createRoot(adminRootEl).render(
     <StrictMode>
-      {environmentLabel && <div className="bg-amber-300 text-center text-sm font-bold text-stone-900">{environmentLabel} — données de test</div>}
-      <AdminRoot />
+      <div className="flex min-h-dvh flex-col">
+        {environmentLabel && <div className="bg-amber-300 text-center text-sm font-bold text-stone-900">{environmentLabel} — données de test</div>}
+        <AdminRoot />
+      </div>
     </StrictMode>
   );
 }

@@ -1,9 +1,29 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'node:path';
 
-export default defineConfig({
+function webConfig(mode: string) {
+  if (mode === 'development' || mode === 'test') {
+    return { projectId: 'demo-pizzajo', apiKey: 'demo-key', appId: 'demo-app' };
+  }
+  if (mode !== 'production' && mode !== 'preprod') throw new Error('Mode Firebase inconnu');
+  const env = loadEnv(mode, process.cwd(), 'FIREBASE_CONFIG_');
+  const key = mode === 'production' ? 'FIREBASE_CONFIG_PROD' : 'FIREBASE_CONFIG_PREPROD';
+  const config = JSON.parse(env[key] || '{}');
+  const { projectId, apiKey, appId, authDomain } = config;
+  if (![projectId, apiKey, appId, authDomain].every(v => typeof v === 'string' && v.trim())) {
+    throw new Error(`${key} : configuration Web Firebase manquante ou incomplète`);
+  }
+  if (env.FIREBASE_CONFIG_PROD && env.FIREBASE_CONFIG_PREPROD &&
+      JSON.parse(env.FIREBASE_CONFIG_PROD).projectId === JSON.parse(env.FIREBASE_CONFIG_PREPROD).projectId) {
+    throw new Error('Les projets Firebase doivent être distincts');
+  }
+  return { projectId, apiKey, appId, authDomain };
+}
+
+export default defineConfig(({ mode }) => ({
+  define: { 'import.meta.env.VITE_FIREBASE_WEB': JSON.stringify(webConfig(mode)) },
   base: './',
   plugins: [react(), tailwindcss()],
   build: {
@@ -29,4 +49,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

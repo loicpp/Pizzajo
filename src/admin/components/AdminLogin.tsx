@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { adminError, type AdminError } from '../adminError';
 import { ArrowLeft, Lock, Mail } from 'lucide-react';
 import { BrandLogo } from '../../shared/BrandLogo';
 import { auth, signInWithEmailAndPassword } from '../../shared/firebaseAdmin';
@@ -7,7 +8,7 @@ export function AdminLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<AdminError>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -25,8 +26,10 @@ export function AdminLogin() {
         setError('Email ou mot de passe incorrect.');
       } else if (code === 'auth/too-many-requests') {
         setError('Trop de tentatives. Veuillez patienter quelques minutes avant de réessayer.');
-      } else {
+      } else if (code === 'auth/network-request-failed') {
         setError('Impossible de se connecter. Vérifiez votre connexion et vos identifiants.');
+      } else {
+        setError(adminError(err, 'Impossible de se connecter.'));
       }
     } finally {
       setBusy(false);
@@ -34,9 +37,9 @@ export function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-[#141211] flex flex-col justify-center px-4 py-12">
+    <div className="flex-1 bg-[#141211] flex flex-col justify-center px-4 py-6 sm:py-12">
       <div className="mx-auto w-full max-w-md">
-        <div className="text-center mb-8">
+        <div className="text-center mb-5 sm:mb-8">
           <a href="../" className="inline-block mb-3">
             <BrandLogo />
           </a>

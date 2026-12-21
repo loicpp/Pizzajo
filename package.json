@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "emulators": "npx --yes firebase-tools@14.27.0 emulators:start --only auth,firestore --project demo-pizzajo",
     "build": "tsc -b && vite build && node scripts/check-size-budget.mjs",
     "build:preprod": "tsc -b && vite build --mode preprod && node scripts/check-size-budget.mjs",
     "preview": "vite preview",

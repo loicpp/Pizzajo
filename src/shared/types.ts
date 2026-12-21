@@ -114,7 +114,7 @@ export interface CatalogReleaseRecord {
   catalog: CatalogData;
 }
 
-export type AnnouncementKind = 'closure' | 'distributor_state' | 'custom_info';
+export type AnnouncementKind = 'closure' | 'distributor_state' | 'custom_info' | 'special_hours';
 export type CustomAnnouncementStyle = 'info' | 'highlight' | 'warning' | 'positive';
 export type DistributorAnnouncementState = 'maintenance' | 'available_notice';
 

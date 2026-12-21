@@ -16,7 +16,7 @@ rules_version = '2';
 //   - catalog: map (required, strict schema & bounded lists, immutable)
 //
 // Collection: announcements/{announcementId}
-//   - kind: string (required, 'closure' | 'distributor_state' | 'custom_info')
+//   - kind: string (required, 'closure' | 'distributor_state' | 'custom_info' | 'special_hours')
 //   - startDate: string (required, YYYY-MM-DD)
 //   - endDate: string (required, YYYY-MM-DD, >= startDate)
 //   - redirectToDistributor: bool (required)
@@ -155,7 +155,7 @@ service cloud.firestore {
       ];
       return data.keys().hasOnly(allowed) &&
              data.keys().hasAll(allowed) &&
-             data.kind in ['closure', 'distributor_state', 'custom_info'] &&
+             data.kind in ['closure', 'distributor_state', 'custom_info', 'special_hours'] &&
              isDateOnlyStr(data.startDate) &&
              isDateOnlyStr(data.endDate) &&
              data.endDate >= data.startDate &&
@@ -181,11 +181,11 @@ service cloud.firestore {
 
     match /{collectionId}/{documentId} {
       function isCatalog() {
-        return collectionId in ['catalog_releases', 'preprod_catalog_releases', 'dev_catalog_releases'];
+        return collectionId == 'catalog_releases';
       }
 
       function isAnnouncement() {
-        return collectionId in ['announcements', 'preprod_announcements', 'dev_announcements'];
+        return collectionId == 'announcements';
       }
 
       allow read: if isCatalog() && ((

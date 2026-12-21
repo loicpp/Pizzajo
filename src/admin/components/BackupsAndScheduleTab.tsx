@@ -31,7 +31,7 @@ export function BackupsAndScheduleTab({
 }) {
   const [inspectReleaseId, setInspectReleaseId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<AdminError>(null);
 
   const nowMs = Date.now();
   const scheduledReleases = releases.filter(
@@ -61,7 +61,7 @@ export function BackupsAndScheduleTab({
       await onReloadReleases();
     } catch (err: unknown) {
       setActionError(
-        err instanceof Error ? err.message : 'Erreur lors de l’annulation de la programmation.'
+        adminError(err, 'Erreur lors de l’annulation de la programmation.')
       );
     } finally {
       setBusyId(null);
@@ -327,9 +327,7 @@ export function BackupsAndScheduleTab({
                                 await onReloadReleases();
                               } catch (err: unknown) {
                                 setActionError(
-                                  err instanceof Error
-                                    ? err.message
-                                    : 'Erreur lors de la suppression de la sauvegarde.'
+                                  adminError(err, 'Erreur lors de la suppression de la sauvegarde.')
                                 );
                               } finally {
                                 setBusyId(null);
@@ -377,3 +375,4 @@ export function BackupsAndScheduleTab({
     </div>
   );
 }
+import { adminError, type AdminError } from '../adminError';

@@ -49,10 +49,12 @@ describe('SiteSettingsTab', () => {
 
     // Edit phone number -> clearing it displays required warning
     const phoneInput = screen.getByDisplayValue(DEFAULT_CATALOG.generalInfo.contact.phone);
-    expect(phoneInput).toHaveAttribute('maxLength', '40');
+    expect(phoneInput).toHaveAttribute('type', 'tel');
+    expect(phoneInput).toHaveAttribute('maxLength', '14');
     await user.clear(phoneInput);
     expect(screen.getByText(/tous les champs de contact sont requis/i)).toBeInTheDocument();
-    await user.type(phoneInput, '04 11 22 33 44');
+    await user.type(phoneInput, '04112233445');
+    expect(phoneInput).toHaveValue('04 11 22 33 44');
     const afterPhone = onSpy.mock.calls[onSpy.mock.calls.length - 1][0] as CatalogData;
     expect(afterPhone.generalInfo.contact.phone).toBe('04 11 22 33 44');
   });

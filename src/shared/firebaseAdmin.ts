@@ -1,5 +1,6 @@
 import {
   getAuth,
+  connectAuthEmulator,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
@@ -35,6 +36,7 @@ import {
 } from './validation';
 
 export const auth = getAuth(firebaseApp);
+if (import.meta.env.MODE === 'development') connectAuthEmulator(auth, 'http://127.0.0.1:9099');
 
 export { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User };
 
@@ -156,12 +158,16 @@ function buildSanitizedAnnouncementPayload(input: AnnouncementInput) {
     endDate: input.endDate,
     redirectToDistributor: input.kind === 'closure' ? Boolean(input.redirectToDistributor) : false,
     announceDaysBefore:
-      input.kind === 'closure' ? Math.round(input.announceDaysBefore) : 0,
+      input.kind === 'closure' || input.kind === 'special_hours'
+        ? Math.round(input.announceDaysBefore)
+        : 0,
     distributorState:
       input.kind === 'distributor_state' ? input.distributorState : '',
     style: input.kind === 'custom_info' ? input.style : 'info',
-    title: input.kind === 'custom_info' ? input.title.trim() : '',
-    message: input.kind === 'custom_info' ? input.message.trim() : '',
+    title:
+      input.kind === 'custom_info' || input.kind === 'special_hours' ? input.title.trim() : '',
+    message:
+      input.kind === 'custom_info' || input.kind === 'special_hours' ? input.message.trim() : '',
     startsAt: Timestamp.fromMillis(startsAtMs),
     endsAt: Timestamp.fromMillis(endsAtMs),
   };

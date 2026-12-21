@@ -5,10 +5,10 @@ export function resolveEnvironment(mode: string) {
     case 'production':
       return { releases: 'catalog_releases', announcements: 'announcements', label: '' };
     case 'preprod':
-      return { releases: 'preprod_catalog_releases', announcements: 'preprod_announcements', label: 'Préproduction' };
+      return { releases: 'catalog_releases', announcements: 'announcements', label: 'Préproduction' };
     case 'development':
     case 'test':
-      return { releases: 'dev_catalog_releases', announcements: 'dev_announcements', label: 'Développement' };
+      return { releases: 'catalog_releases', announcements: 'announcements', label: 'Développement' };
     default:
       throw new Error(`Environnement Firebase inconnu : ${mode}`);
   }

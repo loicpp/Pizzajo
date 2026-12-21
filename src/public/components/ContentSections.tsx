@@ -6,7 +6,9 @@ import {
   formatDateStrShortFrench,
   type UpcomingDayClosure,
   type UpcomingOpenHoliday,
+  type UpcomingSpecialHours,
 } from '../../shared/statusEngine';
+import { formatPhoneForDisplay, toTelHref } from '../../shared/textFormat';
 import type { ContactInfo, DaySchedule } from '../../shared/types';
 
 const GALLERY_IMAGES = [
@@ -174,15 +176,18 @@ export function ScheduleContactSection({
   contact,
   currentDayIndex,
   upcomingOpenHolidays = [],
+  upcomingSpecialHours = [],
   upcomingClosuresByDayIndex = {},
 }: {
   schedule: DaySchedule[];
   contact: ContactInfo;
   currentDayIndex: number;
   upcomingOpenHolidays?: UpcomingOpenHoliday[];
+  upcomingSpecialHours?: UpcomingSpecialHours[];
   upcomingClosuresByDayIndex?: Record<number, UpcomingDayClosure>;
 }) {
-  const cleanTel = `tel:${contact.phone.replace(/\s+/g, '')}`;
+  const displayPhone = formatPhoneForDisplay(contact.phone);
+  const cleanTel = toTelHref(displayPhone);
 
   return (
     <section id="horaires" className="bg-white py-20 sm:py-28 px-4 sm:px-6">
@@ -246,25 +251,57 @@ export function ScheduleContactSection({
             })}
           </div>
 
-          {upcomingOpenHolidays.length > 0 && (
-            <div className="mt-5 rounded-xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 space-y-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
-                Ouverture exceptionnelle (jour férié)
-              </p>
-              {upcomingOpenHolidays.map((h) => {
-                const hours = formatHolidayHoursSummary(h.lunch, h.dinner);
-                return (
-                  <div
-                    key={`${h.id}-${h.dateStr}`}
-                    className="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium text-[#242424]"
-                  >
-                    <span>
-                      {h.label} ({h.isToday ? 'Aujourd’hui' : `Le ${formatDateStrShortFrench(h.dateStr)}`})
-                    </span>
-                    <span className="text-right text-amber-900">{hours || 'Ouvert'}</span>
-                  </div>
-                );
-              })}
+          {(upcomingOpenHolidays.length > 0 || upcomingSpecialHours.length > 0) && (
+            <div className="mt-5 rounded-xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 space-y-2">
+              {upcomingOpenHolidays.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+                    Ouverture exceptionnelle (jour férié)
+                  </p>
+                  {upcomingOpenHolidays.map((h) => {
+                    const hours = formatHolidayHoursSummary(h.lunch, h.dinner);
+                    return (
+                      <div
+                        key={`${h.id}-${h.dateStr}`}
+                        className="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium text-[#242424]"
+                      >
+                        <span>
+                          {h.label} ({h.isToday ? 'Aujourd’hui' : `Le ${formatDateStrShortFrench(h.dateStr)}`})
+                        </span>
+                        <span className="text-right text-amber-900">{hours || 'Ouvert'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {upcomingSpecialHours.length > 0 && (
+                <div className={`space-y-1.5 ${upcomingOpenHolidays.length > 0 ? 'pt-2 border-t border-amber-200/60' : ''}`}>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+                    Ouverture / Horaires exceptionnels
+                  </p>
+                  {upcomingSpecialHours.map((s) => {
+                    const hours = formatHolidayHoursSummary(s.lunch, s.dinner);
+                    const dateLabel =
+                      s.startDate === s.endDate
+                        ? s.isToday
+                          ? 'Aujourd’hui'
+                          : `Le ${formatDateStrShortFrench(s.startDate)}`
+                        : `Du ${formatDateStrShortFrench(s.startDate)} au ${formatDateStrShortFrench(s.endDate)}`;
+                    return (
+                      <div
+                        key={s.id}
+                        className="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium text-[#242424]"
+                      >
+                        <span>
+                          {s.label} ({dateLabel})
+                        </span>
+                        <span className="text-right text-amber-900">{hours || 'Ouvert'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -292,7 +329,7 @@ export function ScheduleContactSection({
                   Commander par téléphone
                 </p>
                 <p className="mt-0.5 text-lg font-bold text-[#242424] group-hover:text-[#EB233C] tabular-nums transition">
-                  {contact.phone}
+                  {displayPhone}
                 </p>
               </div>
             </a>
@@ -371,8 +408,8 @@ export function StorySection() {
 export function Footer({ contact }: { contact: ContactInfo }) {
   const year = new Date().getFullYear();
   return (
-    <footer className="bg-[#1C1917] text-stone-400 border-t border-white/10 py-9 px-4">
-      <div className="mx-auto max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm font-light">
+    <footer className="bg-[#1C1917] text-stone-400 border-t border-white/10 py-4 px-3">
+      <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-center lg:justify-between gap-x-4 gap-y-1 text-[11px] sm:text-xs lg:text-sm font-light">
         <p className="text-center sm:text-left">
           <span className="block font-script text-base text-white sm:inline sm:mr-2.5">Pizz’à Jo</span>
           <span className="text-[11px] sm:text-sm">
@@ -380,7 +417,7 @@ export function Footer({ contact }: { contact: ContactInfo }) {
           </span>
         </p>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap justify-center items-center gap-x-2 sm:gap-x-4">
           <span>© {year} La Pizz’à Jo</span>
           <a
             href="./admin/"
@@ -388,6 +425,13 @@ export function Footer({ contact }: { contact: ContactInfo }) {
           >
             Admin
           </a>
+          <span className="text-[11px] whitespace-nowrap">
+            Site réalisé par{' '}
+            <a href="https://www.loicpp.fr" target="_blank" rel="noopener noreferrer"
+              className="underline decoration-stone-600 underline-offset-2 hover:text-stone-200">
+              Loïc P
+            </a>
+          </span>
         </div>
       </div>
     </footer>

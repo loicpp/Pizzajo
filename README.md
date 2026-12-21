@@ -1,70 +1,104 @@
 # La Pizz’à Jo — Site Web v2 & Interface Administrateur
 
-Refonte responsive-first ultra-légère de `www.lapizzajo.fr` (**~1,3 Mo tout compris**, pour un plafond strict fixé à 100 Mo), connectée au projet Firebase **`pizzajo-1c02b`** (**Firebase Authentication** + **Cloud Firestore**).
+La production et la préproduction utilisent chacune leur propre projet Firebase (Authentication et Firestore).
 
 ## Démarrage rapide en local
 
 ```bash
-npm install
-npm run dev
+npm ci
+npm run emulators
 ```
+
+Avec Node 22 et Java 21 ou supérieur, laisser les émulateurs tourner et lancer `npm run dev` dans un second terminal.
+Créer un utilisateur de test dans Authentication sur `http://127.0.0.1:4000/`.
+Le projet local `demo-pizzajo` est éphémère. Ouvrir le site sur la même machine que les émulateurs.
 
 - Vitrine publique : `http://localhost:5173/`
 - Interface administrateur : `http://localhost:5173/admin/`
 
-## Démarrage en lan
+## Configuration des builds
 
-```bash
-npm install
-npm run dev -- --host 0.0.0.0
+Dans GitHub → Settings → Secrets and variables → Actions → Variables, renseigner
+`FIREBASE_CONFIG_PROD` et `FIREBASE_CONFIG_PREPROD` avec les configurations Web
+en JSON strict (sans `const`, guillemets doubles, pas de virgule finale).
+Pour compiler localement, renseigner les mêmes variables dans `.env.local` :
+
+```dotenv
+FIREBASE_CONFIG_PROD='{"projectId":"…","appId":"…","authDomain":"…","apiKey":"…"}'
+FIREBASE_CONFIG_PREPROD='{"projectId":"…","appId":"…","authDomain":"…","apiKey":"…"}'
 ```
 
-## Configuration Firebase (`pizzajo-1c02b`) avant mise en ligne
+Ces paramètres Web sont publics. Ne jamais y placer de clé privée.
 
-1. **Déployer les règles de sécurité et les index Cloud Firestore** :
-   ```bash
-   npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes --project pizzajo-1c02b
-   ```
+## Déploiement Firestore avec GitHub Actions
 
-2. **Configurer Firebase Authentication (Email / Mot de passe)** :
-   - Ouvrez la [Console Firebase Authentication](https://console.firebase.google.com/project/pizzajo-1c02b/authentication/providers) et activez le fournisseur **Adresse e-mail / Mot de passe**.
+Dans chaque projet, créer la base `(default)` et un compte de service dédié aux déploiements.
+Configurer [Workload Identity Federation pour GitHub](https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account)
+avec un fournisseur OIDC par projet. Restreindre la condition au dépôt et à la référence :
+`assertion.repository == 'PROPRIETAIRE/DEPOT' && assertion.ref == 'refs/heads/main'`
+en préproduction ; en production remplacer la seconde condition par
+`assertion.ref.startsWith('refs/tags/v')`. Protéger la branche et les tags concernés.
+Autoriser l’identité fédérée à utiliser son compte (`roles/iam.workloadIdentityUser`).
+Accorder au compte les rôles `roles/firebaserules.admin`, `roles/datastore.indexAdmin`,
+`roles/firebase.viewer` et `roles/serviceusage.serviceUsageConsumer` uniquement sur son projet.
+Activer les API Firebase Rules, Firestore et IAM Service Account Credentials.
+
+Ajouter ces variables de dépôt :
+
+| Valeur | Préproduction | Production |
+|---|---|---|
+| Nom complet du fournisseur `projects/NUMERO/locations/global/workloadIdentityPools/POOL/providers/ID` | `GCP_PROVIDER_PREPROD` | `GCP_PROVIDER_PROD` |
+| Adresse e-mail du compte de service | `GCP_SERVICE_ACCOUNT_PREPROD` | `GCP_SERVICE_ACCOUNT_PROD` |
+
+Les workflows publient les règles et index avant le site. En cas d’échec, la publication du site est bloquée.
+En cas d’échec, relancer le workflow CI concerné. Attendre la construction du premier index.
+
+### Firebase Authentication dans chaque projet
+
+   - Activer le fournisseur Adresse e-mail / Mot de passe.
    - Dans l’onglet **Users (Utilisateurs)**, créez le(s) compte(s) administrateur(s) autorisé(s).
    - **Sécurité indispensable** : comme `firestore.rules` accorde les droits d’administration à tout compte enregistré dans Firebase Auth (`isAdmin() => request.auth != null`), allez dans **Authentication > Paramètres > Actions des utilisateurs** et **décochez « Activer la création (inscription) »** afin que personne d’autre que vous ne puisse créer de compte.
-   - Ajoutez `www.lapizzajo.fr` et `lapizzajo.fr` dans **Authentication > Paramètres > Domaines autorisés**.
+   - Autoriser `www.lapizzajo.fr` et `lapizzajo.fr` en production, `git.loicpp.fr` en préproduction.
 
 ## Environnements Firestore
 
 | Environnement | Commande | Catalogue et sauvegardes | Annonces |
 | --- | --- | --- | --- |
-| Développement local | `npm run dev` | `dev_catalog_releases` | `dev_announcements` |
-| Préproduction GitHub Pages | `npm run build:preprod` | `preprod_catalog_releases` | `preprod_announcements` |
+| Développement local | `npm run dev` | `catalog_releases` | `announcements` |
+| Préproduction GitHub Pages | `npm run build:preprod` | `catalog_releases` | `announcements` |
 | Production OVH | `npm run build` | `catalog_releases` | `announcements` |
 
 `npm run preview` sert le dernier build et utilise donc ses données, y compris celles de production.
 
 ## Préproduction sur GitHub Pages
 
-GitHub Pages utilise `npm run build:preprod`. Le site et l’admin ciblent
-`preprod_catalog_releases` et `preprod_announcements` dans la même base Firestore.
-Déployer les règles et index ci-dessus avant le premier essai, puis attendre que
-l’index soit prêt. Le catalogue embarqué sert de point de départ. Aucune copie
-automatique de la production n’est effectuée.
-
-Les comptes et leurs droits sont communs aux trois environnements. Ne pas créer
-de compte de test pour une personne qui ne doit pas administrer la production.
-Les données publiées en préproduction sont publiques. Pour tester en local,
-utiliser `npm run dev -- --mode preprod`. Les données de développement publiées sont également publiques.
+Les comptes et données sont indépendants. Les données publiées en préproduction sont publiques.
+Le catalogue embarqué sert de point de départ. Aucune migration automatique n’est effectuée.
 
 Dans **Settings → Pages → Build and deployment**, choisir **GitHub Actions**.
-Autoriser la branche `newgen` dans l’environnement `github-pages` si les déploiements sont restreints.
-Chaque push sur `newgen` lance les tests, compile le site et publie `dist/` si tout réussit.
-Le workflow `GitHub Pages` peut aussi être lancé manuellement depuis Actions.
+Autoriser la branche `main` dans l’environnement `github-pages` si les déploiements sont restreints.
 
 - Site : https://git.loicpp.fr/Pizzajo/
 - Administration : https://git.loicpp.fr/Pizzajo/admin/
 
 Vérifier les domaines autorisés dans Firebase Authentication (`git.loicpp.fr`)
-et les règles Firestore avant publication. Le workflow OVH reste déclenché par les tags `v*`.
+et les règles Firestore avant publication.
+
+## CI et protection de main
+
+Chaque push de branche, pull request et groupe de fusion lance `Typecheck, Tests & Build`.
+Le contrôle impose TypeScript, les tests, la compilation, le budget de taille et les fichiers attendus.
+L’audit npm reste informatif. Après succès uniquement :
+
+- Push sur `main` : compilation préproduction, règles et index Firestore de préproduction, puis GitHub Pages.
+- Push d’un tag `v*` : CI sur le commit tagué, règles et index de production, puis transfert du build validé vers OVH.
+  Créer les tags manuellement sur un commit validé de `main`. Publier une release sur un tag déjà poussé ne redéploie pas.
+- Autres branches et pull requests : aucun déploiement.
+
+Une fois `main` créée sur GitHub, dans **Settings → Rules → Rulesets → New ruleset → Import a ruleset**,
+importer [main.json](.github/rulesets/main.json) et enregistrer avec le statut **Active**.
+Cette règle impose une pull request à jour et le contrôle GitHub Actions réussi, sans approbation humaine obligatoire.
+La présence du fichier dans Git ne suffit pas à activer la règle.
 
 ## Compilation & Déploiement sur votre hébergeur (OVH, Hostinger, etc.)
 

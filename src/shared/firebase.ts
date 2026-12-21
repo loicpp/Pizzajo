@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   Timestamp,
   collection,
+  connectFirestoreEmulator,
   getDocs,
   getFirestore,
   limit,
@@ -14,17 +15,11 @@ import { announcementsCollection, releasesCollection } from './environment';
 import type { AnnouncementRecord, CatalogData } from './types';
 import { sanitizeCatalogData } from './validation';
 
-export const firebaseConfig = {
-  projectId: 'pizzajo-1c02b',
-  appId: '1:638560947982:web:c97290cdd32369cc19515f',
-  storageBucket: 'pizzajo-1c02b.firebasestorage.app',
-  apiKey: 'AIzaSyAUQNoh9xQ8JM52E0_kQVu0FJC3PPfQq1Y',
-  authDomain: 'pizzajo-1c02b.firebaseapp.com',
-  messagingSenderId: '638560947982',
-};
+export const firebaseConfig = import.meta.env.VITE_FIREBASE_WEB;
 
 export const firebaseApp = initializeApp(firebaseConfig);
 export const db = getFirestore(firebaseApp);
+if (import.meta.env.MODE === 'development') connectFirestoreEmulator(db, '127.0.0.1', 8080);
 
 export function normalizeLoadedCatalog(rawCatalog: CatalogData): CatalogData {
   return sanitizeCatalogData(rawCatalog);

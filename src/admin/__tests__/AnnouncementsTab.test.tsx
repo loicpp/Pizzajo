@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeEffectiveWindowMs, getParisTodayDateStr } from '../../shared/statusEngine';
+import { computeEffectiveWindowMs, evaluateLiveSiteStatuses, getParisTodayDateStr } from '../../shared/statusEngine';
+import { computeOpenStatus } from '../../shared/scheduleUtils';
+import { validateAnnouncementInput } from '../../shared/validation';
 import type { AnnouncementRecord } from '../../shared/types';
 
 const adminMocks = vi.hoisted(() => ({
@@ -59,7 +61,27 @@ describe('AnnouncementsTab', () => {
     adminMocks.deleteAnnouncementAdmin.mockResolvedValue(undefined);
   });
 
-  it('renders empty state and opens add modal with 3 kinds and live preview', async () => {
+  it('announces special hours ahead of time and overrides holiday hours on the day', () => {
+    const rec = makeRecord({
+      kind: 'special_hours', startDate: '2026-12-25', endDate: '2026-12-25',
+      announceDaysBefore: 3, message: '|18:00-21:00',
+    });
+    expect(validateAnnouncementInput(rec)).toBeNull();
+    expect(validateAnnouncementInput({ ...rec, message: '|' })).toBeTruthy();
+    const evaluate = (nowDate: Date) => evaluateLiveSiteStatuses({
+      announcements: [rec], openHolidays: ['noel'], nowDate, phone: '0472196637',
+    });
+    expect(evaluate(new Date('2026-12-21T12:00Z')).upcomingSpecialHours).toHaveLength(0);
+    const before = evaluate(new Date('2026-12-22T12:00Z'));
+    expect(before.banners).toHaveLength(1);
+    expect(before.banners[0].message).toContain('18h - 21h');
+    expect(before.isSpecialHoursToday).toBe(false);
+    const now = new Date('2026-12-25T18:00Z');
+    expect(computeOpenStatus([], evaluate(now), now).isOpen).toBe(true);
+    expect(evaluate(new Date('2026-12-26T12:00Z')).banners).toHaveLength(0);
+  });
+
+  it('renders empty state and opens add modal with 4 kinds and live preview', async () => {
     const user = userEvent.setup();
     const onReload = vi.fn().mockResolvedValue(undefined);
     render(<AnnouncementsTab announcements={[]} userUid="u1" onReload={onReload} />);
@@ -103,9 +125,10 @@ describe('AnnouncementsTab', () => {
     await user.clear(titleInput);
     await user.type(titleInput, 'Titre Modifié');
 
-    adminMocks.updateAnnouncementAdmin.mockRejectedValueOnce(new Error('Permission refusée'));
+    adminMocks.updateAnnouncementAdmin.mockRejectedValueOnce(new Error('Missing or insufficient permissions.'));
     await user.click(screen.getByRole('button', { name: /enregistrer/i }));
-    expect(await screen.findByText('Permission refusée')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Veuillez contacter le support.');
+    expect(screen.getByText('Erreur : MISSING OR INSUFFICIENT PERMISSIONS').tagName).toBe('SMALL');
 
     adminMocks.updateAnnouncementAdmin.mockResolvedValueOnce(undefined);
     await user.click(screen.getByRole('button', { name: /enregistrer/i }));

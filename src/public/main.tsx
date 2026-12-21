@@ -75,6 +75,10 @@ export function PublicApp() {
           openHolidayTodayLabel: evaluatedStatuses.openHolidayTodayLabel,
           openHolidayTodayLunch: evaluatedStatuses.openHolidayTodayLunch,
           openHolidayTodayDinner: evaluatedStatuses.openHolidayTodayDinner,
+          isSpecialHoursToday: evaluatedStatuses.isSpecialHoursToday,
+          specialHoursTodayLabel: evaluatedStatuses.specialHoursTodayLabel,
+          specialHoursTodayLunch: evaluatedStatuses.specialHoursTodayLunch,
+          specialHoursTodayDinner: evaluatedStatuses.specialHoursTodayDinner,
         },
         now
       ),
@@ -105,6 +109,7 @@ export function PublicApp() {
           contact={catalog.generalInfo.contact}
           currentDayIndex={openStatus.currentDayIndex}
           upcomingOpenHolidays={evaluatedStatuses.upcomingOpenHolidays}
+          upcomingSpecialHours={evaluatedStatuses.upcomingSpecialHours}
           upcomingClosuresByDayIndex={evaluatedStatuses.upcomingClosuresByDayIndex}
         />
         <StorySection />

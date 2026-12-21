@@ -113,6 +113,26 @@ export function serializeOpenHolidayEntry(
   return `${id}@${lStr}|${dStr}`;
 }
 
+export function parseSpecialHoursString(raw: string): {
+  lunch: TimeSlot | null;
+  dinner: TimeSlot | null;
+} {
+  const [lunchTok, dinnerTok] = (raw || '').split('|');
+  return {
+    lunch: parseSlotToken(lunchTok),
+    dinner: parseSlotToken(dinnerTok),
+  };
+}
+
+export function serializeSpecialHoursString(
+  lunch: TimeSlot | null,
+  dinner: TimeSlot | null
+): string {
+  const lStr = lunch ? `${lunch.open}-${lunch.close}` : '';
+  const dStr = dinner ? `${dinner.open}-${dinner.close}` : '';
+  return `${lStr}|${dStr}`;
+}
+
 export function formatHolidayHoursSummary(
   lunch: TimeSlot | null,
   dinner: TimeSlot | null
@@ -151,6 +171,10 @@ export function computeOpenStatus(
     openHolidayTodayLabel?: string;
     openHolidayTodayLunch?: TimeSlot | null;
     openHolidayTodayDinner?: TimeSlot | null;
+    isSpecialHoursToday?: boolean;
+    specialHoursTodayLabel?: string;
+    specialHoursTodayLunch?: TimeSlot | null;
+    specialHoursTodayDinner?: TimeSlot | null;
   } = {},
   nowDate: Date = new Date()
 ): OpenStatusResult {
@@ -199,6 +223,39 @@ export function computeOpenStatus(
   };
 
   const today = schedule.find((d) => d.dayIndex === currentDayIndex);
+  if (options.isSpecialHoursToday) {
+    const sLunch = options.specialHoursTodayLunch ?? null;
+    const sDinner = options.specialHoursTodayDinner ?? null;
+    const sLabel = options.specialHoursTodayLabel || 'Horaires exceptionnels';
+    if (sLunch || sDinner) {
+      const openUntil = checkSlot(sLunch) ?? checkSlot(sDinner);
+      if (openUntil) {
+        return {
+          isOpen: true,
+          isExceptionalClosure: false,
+          label: `Ouvert (${sLabel})`,
+          sublabel: `Ferme à ${openUntil} • Commandes au 04 72 19 66 37`,
+          currentDayIndex,
+        };
+      }
+      const nextSlot =
+        sLunch && nowMinutes < hhmmToMinutes(sLunch.open)
+          ? sLunch
+          : sDinner && nowMinutes < hhmmToMinutes(sDinner.open)
+          ? sDinner
+          : null;
+      return {
+        isOpen: false,
+        isExceptionalClosure: false,
+        label: nextSlot
+          ? `Ouvre à ${nextSlot.open.replace(':', 'h').replace('h00', 'h')} (${sLabel})`
+          : `Fermé (${sLabel})`,
+        sublabel: 'Distributeur 24h/24 disponible juste à côté',
+        currentDayIndex,
+      };
+    }
+  }
+
   if (options.isOpenHolidayToday) {
     const hLunch = options.openHolidayTodayLunch ?? null;
     const hDinner = options.openHolidayTodayDinner ?? null;

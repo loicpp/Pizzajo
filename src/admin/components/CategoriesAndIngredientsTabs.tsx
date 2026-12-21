@@ -140,6 +140,8 @@ export function CategoriesTab({
           </label>
           <input
             type="text"
+            lang="fr"
+            spellCheck={true}
             required
             maxLength={80}
             value={newName}
@@ -155,6 +157,8 @@ export function CategoriesTab({
           <input
             type="text"
             maxLength={140}
+            lang="fr"
+            spellCheck={true}
             value={newDesc}
             onChange={(e) => setNewDesc(e.target.value)}
             placeholder="Courte description affichée sous le titre…"
@@ -251,6 +255,8 @@ export function CategoriesTab({
                 <div className="flex-1 grid gap-2 sm:grid-cols-2">
                   <input
                     type="text"
+                    lang="fr"
+                    spellCheck={true}
                     maxLength={80}
                     value={cat.name}
                     onChange={(e) =>
@@ -277,6 +283,8 @@ export function CategoriesTab({
                   <input
                     type="text"
                     maxLength={140}
+                    lang="fr"
+                    spellCheck={true}
                     value={cat.description}
                     placeholder="Description optionnelle…"
                     onChange={(e) =>
@@ -417,6 +425,8 @@ export function IngredientsTab({
           </label>
           <input
             type="text"
+            lang="fr"
+            spellCheck={true}
             required
             maxLength={80}
             value={name}
@@ -482,6 +492,8 @@ export function IngredientsTab({
               <div className="flex flex-wrap items-center gap-2.5">
                 <input
                   type="text"
+                  lang="fr"
+                  spellCheck={true}
                   maxLength={80}
                   value={ing.name}
                   onChange={(e) =>

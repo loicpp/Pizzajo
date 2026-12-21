@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { adminError, type AdminError } from '../adminError';
 import {
   AlertTriangle,
+  CalendarClock,
   Check,
   Edit3,
   Eye,
@@ -17,6 +19,10 @@ import {
   deleteAnnouncementAdmin,
   updateAnnouncementAdmin,
 } from '../../shared/firebaseAdmin';
+import {
+  parseSpecialHoursString,
+  serializeSpecialHoursString,
+} from '../../shared/scheduleUtils';
 import {
   addDaysToDateStr,
   computeEffectiveWindowMs,
@@ -38,20 +44,20 @@ import {
   CUSTOM_INFO_MESSAGE_MAX_LEN,
   CUSTOM_INFO_TITLE_MAX_LEN,
 } from '../../shared/validation';
-import { FrenchDateOnlyPicker } from './FrenchDateTimeInputs';
+import { FrenchDateOnlyPicker, FrenchTimeSelect } from './FrenchDateTimeInputs';
 
 function createDefaultInput(kind: AnnouncementKind): AnnouncementInput {
   const today = getParisTodayDateStr();
   return {
     kind,
     startDate: today,
-    endDate: addDaysToDateStr(today, 2),
+    endDate: kind === 'special_hours' ? today : addDaysToDateStr(today, 2),
     redirectToDistributor: true,
     announceDaysBefore: 5,
     distributorState: 'maintenance',
     style: 'info',
     title: '',
-    message: '',
+    message: kind === 'special_hours' ? serializeSpecialHoursString(null, { open: '18:00', close: '21:00' }) : '',
   };
 }
 
@@ -79,6 +85,11 @@ const KIND_META: Record<
     desc: 'Redirige automatiquement vers le distributeur 24h/24 (avec option pour fermer aussi le distributeur).',
     icon: AlertTriangle,
   },
+  special_hours: {
+    label: 'Horaires exceptionnels',
+    desc: 'Annoncez une ouverture exceptionnelle jusqu’à 10 jours à l’avance.',
+    icon: CalendarClock,
+  },
   distributor_state: {
     label: 'État du distributeur',
     desc: 'Indique une maintenance ou une information sur le distributeur 24h/24 sur une période donnée.',
@@ -98,7 +109,8 @@ function AnnouncementEditorWithPreview({
   onCancel,
   saving,
   error,
-  conflictWarnings = [],
+  announcements,
+  editingId,
   submitLabel,
   fixedLayout = false,
 }: {
@@ -107,26 +119,33 @@ function AnnouncementEditorWithPreview({
   onSubmit: (e: FormEvent) => void;
   onCancel?: () => void;
   saving: boolean;
-  error: string | null;
-  conflictWarnings?: string[];
+  error: AdminError;
+  announcements: AnnouncementRecord[];
+  editingId?: string;
   submitLabel: string;
   fixedLayout?: boolean;
 }) {
+  const conflictWarnings = detectDraftConflicts(input, announcements, editingId);
+  const hoursConflict = input.kind === 'special_hours'
+    ? conflictWarnings.length > 0
+    : input.kind === 'closure' && detectDraftConflicts(
+        input, announcements.filter((a) => a.kind === 'special_hours'), editingId
+      ).length > 0;
   const activePreview = renderAnnouncementInputAsBanner('preview-active', input, 'active');
   const preAnnouncePreview =
-    input.kind === 'closure' && input.announceDaysBefore > 0
+    (input.kind === 'closure' || input.kind === 'special_hours') && input.announceDaysBefore > 0
       ? renderAnnouncementInputAsBanner('preview-pre', input, 'pre_announce')
       : null;
 
   return (
     <form
       onSubmit={onSubmit}
-      className={`grid gap-6 lg:gap-8 lg:grid-cols-12 ${
+      className={`grid gap-6 lg:gap-8 lg:grid-cols-12 min-w-0 ${
         fixedLayout ? 'items-stretch lg:h-full' : 'items-start'
       }`}
     >
       {/* Colonne Gauche : Configuration */}
-      <div className="lg:col-span-7 flex flex-col justify-between gap-4">
+      <div className="lg:col-span-7 min-w-0 flex flex-col justify-between gap-4">
         <div className="space-y-5">
           {error && (
             <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-sm font-medium text-red-700">
@@ -213,7 +232,7 @@ function AnnouncementEditorWithPreview({
                           announceDaysBefore: Number.parseInt(e.target.value, 10),
                         })
                       }
-                      className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-bold text-stone-900"
+                      className="w-full max-w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-bold text-stone-900"
                     >
                       {Array.from({ length: 11 }, (_, d) => (
                         <option key={d} value={d}>
@@ -242,6 +261,191 @@ function AnnouncementEditorWithPreview({
                 </div>
               </div>
             )}
+
+            {input.kind === 'special_hours' && (() => {
+              const { lunch, dinner } = parseSpecialHoursString(input.message);
+              const hasInvalidHours =
+                (lunch !== null && lunch.open >= lunch.close) ||
+                (dinner !== null && dinner.open >= dinner.close);
+              return (
+                <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4 space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-stone-600 mb-1">
+                      Occasion / motif (optionnel)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={CUSTOM_INFO_TITLE_MAX_LEN}
+                      placeholder="Ex : Pont de mai, Fête locale…"
+                      lang="fr"
+                      spellCheck={true}
+                      value={input.title}
+                      onChange={(e) =>
+                        onChange({
+                          ...input,
+                          title: e.target.value.slice(0, CUSTOM_INFO_TITLE_MAX_LEN),
+                        })
+                      }
+                      className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-bold"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase text-stone-600">
+                      Horaires d’ouverture particuliers (format 24h)
+                    </p>
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1.5 font-bold text-stone-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={lunch !== null}
+                            onChange={(e) =>
+                              onChange({
+                                ...input,
+                                message: serializeSpecialHoursString(
+                                  e.target.checked ? { open: '11:00', close: '13:00' } : null,
+                                  dinner
+                                ),
+                              })
+                            }
+                            className="h-4 w-4 accent-emerald-600"
+                          />
+                          Midi :
+                        </label>
+                        {lunch && (
+                          <>
+                            <FrenchTimeSelect
+                              value={lunch.open}
+                              onChange={(val) =>
+                                onChange({
+                                  ...input,
+                                  message: serializeSpecialHoursString(
+                                    { ...lunch, open: val },
+                                    dinner
+                                  ),
+                                })
+                              }
+                            />
+                            <span className="text-stone-400">→</span>
+                            <FrenchTimeSelect
+                              value={lunch.close}
+                              onChange={(val) =>
+                                onChange({
+                                  ...input,
+                                  message: serializeSpecialHoursString(
+                                    { ...lunch, close: val },
+                                    dinner
+                                  ),
+                                })
+                              }
+                            />
+                          </>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1.5 font-bold text-stone-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={dinner !== null}
+                            onChange={(e) =>
+                              onChange({
+                                ...input,
+                                message: serializeSpecialHoursString(
+                                  lunch,
+                                  e.target.checked ? { open: '18:00', close: '21:00' } : null
+                                ),
+                              })
+                            }
+                            className="h-4 w-4 accent-emerald-600"
+                          />
+                          Soir :
+                        </label>
+                        {dinner && (
+                          <>
+                            <FrenchTimeSelect
+                              value={dinner.open}
+                              onChange={(val) =>
+                                onChange({
+                                  ...input,
+                                  message: serializeSpecialHoursString(lunch, {
+                                    ...dinner,
+                                    open: val,
+                                  }),
+                                })
+                              }
+                            />
+                            <span className="text-stone-400">→</span>
+                            <FrenchTimeSelect
+                              value={dinner.close}
+                              onChange={(val) =>
+                                onChange({
+                                  ...input,
+                                  message: serializeSpecialHoursString(lunch, {
+                                    ...dinner,
+                                    close: val,
+                                  }),
+                                })
+                              }
+                            />
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {!lunch && !dinner && (
+                      <p className="text-[11px] font-bold text-red-600">
+                        Activez au moins un créneau (Midi ou Soir).
+                      </p>
+                    )}
+                    {hasInvalidHours && (
+                      <p className="text-[11px] font-bold text-red-600">
+                        L’heure de fermeture doit être postérieure à l’heure d’ouverture.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-stone-600 mb-1.5">
+                      Annoncer avant l’événement (entre 0 et 10 jours)
+                    </label>
+                    <select
+                      value={input.announceDaysBefore}
+                      onChange={(e) =>
+                        onChange({
+                          ...input,
+                          announceDaysBefore: Number.parseInt(e.target.value, 10),
+                        })
+                      }
+                      className="w-full max-w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-bold text-stone-900"
+                    >
+                      {Array.from({ length: 11 }, (_, d) => (
+                        <option key={d} value={d}>
+                          {d === 0
+                            ? '0 jour (afficher uniquement le jour même)'
+                            : `${d} ${d === 1 ? 'jour' : 'jours'} avant la date de début`}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-stone-500 mt-1.5">
+                      {input.announceDaysBefore > 0 ? (
+                        <>
+                          L’annonce s’affichera automatiquement dès le{' '}
+                          <strong>
+                            {formatDateStrShortFrench(
+                              addDaysToDateStr(input.startDate, -input.announceDaysBefore)
+                            )}
+                          </strong>
+                          .
+                        </>
+                      ) : (
+                        'Aucun préavis : le message ne sera visible qu’à partir de la date de début.'
+                      )}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
 
             {input.kind === 'distributor_state' && (
               <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4">
@@ -293,6 +497,8 @@ function AnnouncementEditorWithPreview({
                       type="text"
                       required
                       maxLength={CUSTOM_INFO_TITLE_MAX_LEN}
+                      lang="fr"
+                      spellCheck={true}
                       value={input.title}
                       onChange={(e) =>
                         onChange({
@@ -322,6 +528,8 @@ function AnnouncementEditorWithPreview({
                     required
                     rows={fixedLayout ? 4 : 3}
                     maxLength={CUSTOM_INFO_MESSAGE_MAX_LEN}
+                    lang="fr"
+                    spellCheck={true}
                     value={input.message}
                     onChange={(e) =>
                       onChange({
@@ -346,7 +554,7 @@ function AnnouncementEditorWithPreview({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-1">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
           {onCancel && (
             <button
               type="button"
@@ -359,7 +567,7 @@ function AnnouncementEditorWithPreview({
           )}
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || hoursConflict}
             className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60"
           >
             <Check className="h-4 w-4" />
@@ -392,7 +600,10 @@ function AnnouncementEditorWithPreview({
         <div className="space-y-1.5">
           {preAnnouncePreview && (
             <p className="text-[11px] font-bold text-stone-600">
-              2. Pendant la fermeture (du {formatDateStrShortFrench(input.startDate)} au{' '}
+              {input.kind === 'special_hours'
+                ? '2. Pendant les horaires exceptionnels'
+                : '2. Pendant la fermeture'}{' '}
+              (du {formatDateStrShortFrench(input.startDate)} au{' '}
               {formatDateStrShortFrench(input.endDate)}) :
             </p>
           )}
@@ -419,15 +630,15 @@ export function AnnouncementsTab({
     createDefaultInput('closure')
   );
   const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<AdminError>(null);
 
   // Édition directe sur place (inline) dans la liste
   const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
   const [inlineDraft, setInlineDraft] = useState<AnnouncementInput | null>(null);
   const [inlineSaving, setInlineSaving] = useState(false);
-  const [inlineError, setInlineError] = useState<string | null>(null);
+  const [inlineError, setInlineError] = useState<AdminError>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
+  const [listError, setListError] = useState<AdminError>(null);
 
   const openAddModal = () => {
     setSelectedKind('closure');
@@ -452,7 +663,7 @@ export function AnnouncementsTab({
       setCreateDraft(createDefaultInput(selectedKind));
       await onReload();
     } catch (err: unknown) {
-      setCreateError(err instanceof Error ? err.message : 'Erreur lors de la création.');
+      setCreateError(adminError(err, 'Erreur lors de la création.'));
     } finally {
       setCreating(false);
     }
@@ -475,7 +686,7 @@ export function AnnouncementsTab({
       setInlineDraft(null);
       await onReload();
     } catch (err: unknown) {
-      setInlineError(err instanceof Error ? err.message : 'Erreur lors de la modification.');
+      setInlineError(adminError(err, 'Erreur lors de la modification.'));
     } finally {
       setInlineSaving(false);
     }
@@ -489,7 +700,7 @@ export function AnnouncementsTab({
       await deleteAnnouncementAdmin(item.id);
       await onReload();
     } catch (err: unknown) {
-      setListError(err instanceof Error ? err.message : 'Erreur lors de la suppression.');
+      setListError(adminError(err, 'Erreur lors de la suppression.'));
     } finally {
       setDeletingId(null);
     }
@@ -510,8 +721,14 @@ export function AnnouncementsTab({
     const gB = groupOf(b, winB.displayStartDate);
     if (gA !== gB) return gA - gB;
 
-    const phaseA = a.kind === 'closure' && todayStr < a.startDate ? 'pre_announce' : 'active';
-    const phaseB = b.kind === 'closure' && todayStr < b.startDate ? 'pre_announce' : 'active';
+    const phaseA =
+      (a.kind === 'closure' || a.kind === 'special_hours') && todayStr < a.startDate
+        ? 'pre_announce'
+        : 'active';
+    const phaseB =
+      (b.kind === 'closure' || b.kind === 'special_hours') && todayStr < b.startDate
+        ? 'pre_announce'
+        : 'active';
     const pA = getAnnouncementDisplayPriority(a, phaseA);
     const pB = getAnnouncementDisplayPriority(b, phaseB);
 
@@ -585,7 +802,9 @@ export function AnnouncementsTab({
               const isExpired = todayStr > item.endDate;
               const isFuture = todayStr < displayStartDate;
               const isPreAnnounce =
-                item.kind === 'closure' && todayStr >= displayStartDate && todayStr < item.startDate;
+                (item.kind === 'closure' || item.kind === 'special_hours') &&
+                todayStr >= displayStartDate &&
+                todayStr < item.startDate;
               const isLiveEvent = todayStr >= item.startDate && todayStr <= item.endDate;
 
               const rendered = renderAnnouncementInputAsBanner(
@@ -615,7 +834,8 @@ export function AnnouncementsTab({
                       }}
                       saving={inlineSaving}
                       error={inlineError}
-                      conflictWarnings={detectDraftConflicts(inlineDraft, announcements, item.id)}
+                      announcements={announcements}
+                      editingId={item.id}
                       submitLabel="Enregistrer"
                     />
                   </div>
@@ -663,7 +883,7 @@ export function AnnouncementsTab({
                         {item.startDate === item.endDate
                           ? `Le ${formatDateStrShortFrench(item.startDate)}`
                           : `Du ${formatDateStrShortFrench(item.startDate)} au ${formatDateStrShortFrench(item.endDate)}`}
-                        {item.kind === 'closure' &&
+                        {(item.kind === 'closure' || item.kind === 'special_hours') &&
                           item.announceDaysBefore > 0 &&
                           ` (annoncé ${item.announceDaysBefore} j avant)`}
                       </span>
@@ -701,37 +921,37 @@ export function AnnouncementsTab({
         )}
       </div>
 
-      {/* Modale d'ajout d'un message de statut centrée, large et de hauteur fixe */}
+      {/* Modale d'ajout d'un message de statut centrée, large et responsive */}
       {isAddModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 sm:p-6 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 p-3 sm:p-6 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-6xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-stone-200 flex flex-col gap-6 lg:h-[680px] max-h-[90vh] overflow-y-auto lg:overflow-hidden">
-            <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-4 shrink-0">
-              <div>
-                <h3 className="text-xl font-black text-stone-900 flex items-center gap-2">
-                  <Plus className="h-5 w-5 text-red-600" />
+          <div className="w-full max-w-6xl rounded-2xl sm:rounded-3xl bg-white p-4 sm:p-8 shadow-2xl border border-stone-200 flex flex-col gap-4 sm:gap-5 max-h-[92dvh] overflow-y-auto overscroll-contain min-w-0">
+            <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-3 sm:pb-4 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-lg sm:text-xl font-black text-stone-900 flex items-center gap-2">
+                  <Plus className="h-5 w-5 text-red-600 shrink-0" />
                   Ajouter un message de statut
                 </h3>
                 <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
-                  Choisissez l’un des 3 formats ci-dessous.
+                  Choisissez l’un des 4 formats ci-dessous.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="rounded-xl p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                className="rounded-xl p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 shrink-0"
                 aria-label="Fermer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Sélecteur des 3 types (position totalement fixe en haut de la modale) */}
-            <div className="grid gap-3 sm:grid-cols-3 shrink-0">
-              {(['closure', 'distributor_state', 'custom_info'] as const).map((kind) => {
+            {/* Sélecteur des 4 types */}
+            <div className="grid gap-2.5 sm:gap-3 sm:grid-cols-2 lg:grid-cols-4 shrink-0">
+              {(['closure', 'special_hours', 'distributor_state', 'custom_info'] as const).map((kind) => {
                 const meta = KIND_META[kind];
                 const Icon = meta.icon;
                 const active = selectedKind === kind;
@@ -740,7 +960,7 @@ export function AnnouncementsTab({
                     key={kind}
                     type="button"
                     onClick={() => handleSelectKind(kind)}
-                    className={`text-left rounded-2xl border p-3.5 transition ${
+                    className={`text-left rounded-2xl border p-3 sm:p-3.5 transition min-w-0 ${
                       active
                         ? 'border-red-600 bg-red-50/40 ring-1 ring-red-600'
                         : 'border-stone-200 bg-stone-50/60 hover:border-stone-300'
@@ -750,13 +970,13 @@ export function AnnouncementsTab({
                       <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-red-600' : 'text-stone-600'}`} />
                       <span className="font-extrabold text-sm text-stone-900">{meta.label}</span>
                     </div>
-                    <p className="text-xs text-stone-600 leading-snug">{meta.desc}</p>
+                    <p className={`${active ? '' : 'hidden sm:block'} text-xs text-stone-600 leading-snug`}>{meta.desc}</p>
                   </button>
                 );
               })}
             </div>
 
-            <div className="pt-2 border-t border-stone-100 flex-1 min-h-0">
+            <div className="pt-2 border-t border-stone-100 shrink-0">
               <AnnouncementEditorWithPreview
                 input={createDraft}
                 onChange={setCreateDraft}
@@ -764,7 +984,7 @@ export function AnnouncementsTab({
                 onCancel={() => setIsAddModalOpen(false)}
                 saving={creating}
                 error={createError}
-                conflictWarnings={detectDraftConflicts(createDraft, announcements)}
+                announcements={announcements}
                 submitLabel="Ajouter ce message"
                 fixedLayout
               />

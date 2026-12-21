@@ -8,6 +8,7 @@ import {
   getNextOccurrenceForHoliday,
   getParisTodayDateStr,
 } from '../../shared/statusEngine';
+import { formatFrenchPhoneNumber } from '../../shared/textFormat';
 import type { CatalogData, DaySchedule, FrenchHolidayId, TimeSlot } from '../../shared/types';
 import { DIRTY_ROW_CLASS } from './CategoriesAndIngredientsTabs';
 import { FrenchTimeSelect } from './FrenchDateTimeInputs';
@@ -382,24 +383,33 @@ export function SiteSettingsTab({
         )}
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <label className="block text-xs font-bold uppercase text-stone-500 mb-1">
-              Téléphone
+            <label htmlFor="contact-phone" className="block text-xs font-bold uppercase text-stone-500 mb-1">
+              Téléphone (format français)
             </label>
             <input
-              type="text"
-              maxLength={40}
+              id="contact-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="04 72 19 66 37"
+              maxLength={14}
               value={contact.phone}
               onChange={(e) =>
                 onChange({
                   ...catalog,
                   generalInfo: {
                     ...catalog.generalInfo,
-                    contact: { ...contact, phone: e.target.value },
+                    contact: { ...contact, phone: formatFrenchPhoneNumber(e.target.value) },
                   },
                 })
               }
-              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold"
+              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold tabular-nums"
             />
+            {contact.phone.trim() && !/^0[1-9]\d{8}$/.test(contact.phone.replace(/\s/g, '')) && (
+              <p className="mt-1 text-[11px] font-semibold text-red-600">
+                10 chiffres requis, commençant par 01 à 09 (ex : 04 72 19 66 37).
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-bold uppercase text-stone-500 mb-1">
@@ -407,6 +417,8 @@ export function SiteSettingsTab({
             </label>
             <input
               type="text"
+              lang="fr"
+              spellCheck={true}
               maxLength={160}
               value={contact.addressLine1}
               onChange={(e) =>
@@ -427,6 +439,8 @@ export function SiteSettingsTab({
             </label>
             <input
               type="text"
+              lang="fr"
+              spellCheck={true}
               maxLength={160}
               value={contact.addressLine2}
               onChange={(e) =>

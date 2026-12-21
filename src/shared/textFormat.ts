@@ -85,3 +85,33 @@ export function formatCategoryName(raw: string): string {
     .map((token, idx) => formatFrenchTitleToken(token, idx === 0))
     .join(' ');
 }
+
+/**
+ * Formate un numéro de téléphone français (10 chiffres max) avec des espaces tous les 2 chiffres.
+ * Exemple : "0472196637" -> "04 72 19 66 37".
+ */
+export function formatFrenchPhoneNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 10);
+  if (!digits) return '';
+  return digits.replace(/(\d{2})(?=\d)/g, '$1 ');
+}
+
+/**
+ * Formate un numéro pour affichage public : si la valeur contient exactement 10 chiffres,
+ * les espaces sont ajoutés automatiquement. Sinon, retourne la valeur nettoyée telle quelle.
+ */
+export function formatPhoneForDisplay(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 10) {
+    return formatFrenchPhoneNumber(digits);
+  }
+  return raw.trim();
+}
+
+/**
+ * Construit un lien `tel:` propre sans espaces.
+ */
+export function toTelHref(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return `tel:${digits || phone.replace(/\s+/g, '')}`;
+}

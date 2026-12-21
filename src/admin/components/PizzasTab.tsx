@@ -375,6 +375,8 @@ export function PizzasTab({
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
             <input
               type="search"
+              lang="fr"
+              spellCheck={true}
               maxLength={80}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -425,6 +427,8 @@ export function PizzasTab({
             </select>
             <input
               type="text"
+              lang="fr"
+              spellCheck={true}
               maxLength={10}
               value={bulkDeltaInput}
               onChange={(e) => setBulkDeltaInput(e.target.value)}
@@ -571,6 +575,8 @@ export function PizzasTab({
                       <input
                         key={`${pizza.id}-${pizza.priceCents}`}
                         type="text"
+                        lang="fr"
+                        spellCheck={true}
                         maxLength={10}
                         defaultValue={(pizza.priceCents / 100).toFixed(2).replace('.', ',')}
                         onBlur={(e) => handleInlinePriceChange(pizza.id, e.currentTarget)}
@@ -606,10 +612,10 @@ export function PizzasTab({
       </div>
 
       {/* Bas d'onglet (hors recherche) : Suppléments & Plaques apéritives 60 toasts */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 min-w-0">
         {/* 1. Prix des Suppléments & Format des Pizzas */}
         <div
-          className={`rounded-2xl border border-stone-200 p-5 shadow-2xs space-y-3 transition ${
+          className={`min-w-0 rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs space-y-3 transition ${
             isSupplementsModified ? DIRTY_ROW_CLASS : 'bg-white'
           }`}
         >
@@ -630,6 +636,8 @@ export function PizzasTab({
               <input
                 key={`meat-${catalog.generalInfo.meatCheeseExtraCents}`}
                 type="text"
+                lang="fr"
+                spellCheck={true}
                 maxLength={10}
                 defaultValue={(catalog.generalInfo.meatCheeseExtraCents / 100)
                   .toFixed(2)
@@ -657,6 +665,8 @@ export function PizzasTab({
               <input
                 key={`other-${catalog.generalInfo.otherExtraCents}`}
                 type="text"
+                lang="fr"
+                spellCheck={true}
                 maxLength={10}
                 defaultValue={(catalog.generalInfo.otherExtraCents / 100)
                   .toFixed(2)
@@ -687,6 +697,8 @@ export function PizzasTab({
               <input
                 id="pizza-diameter-cm"
                 type="text"
+                lang="fr"
+                spellCheck={true}
                 inputMode="numeric"
                 maxLength={3}
                 value={diameterDraft}
@@ -708,9 +720,9 @@ export function PizzasTab({
         </div>
 
         {/* 2. Plaques apéritives (60 toasts) */}
-        <div className="rounded-2xl bg-white border border-stone-200 p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
+        <div className="min-w-0 rounded-2xl bg-white border border-stone-200 p-4 sm:p-5 shadow-2xs space-y-3">
+          <div className="flex flex-wrap items-start sm:items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
               <h3 className="text-base font-extrabold text-stone-900">
                 Plaques apéritives (60 toasts)
               </h3>
@@ -750,12 +762,14 @@ export function PizzasTab({
               return (
                 <div
                   key={tray.id}
-                  className={`flex items-center gap-2 p-2.5 transition ${
+                  className={`flex items-center gap-1.5 sm:gap-2 p-2 sm:p-2.5 min-w-0 transition ${
                     trayDirty ? DIRTY_ROW_CLASS : 'bg-white'
                   }`}
                 >
                   <input
                     type="text"
+                    lang="fr"
+                    spellCheck={true}
                     maxLength={80}
                     value={tray.name}
                     onChange={(e) =>
@@ -771,11 +785,13 @@ export function PizzasTab({
                         },
                       })
                     }
-                    className="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-sm"
+                    className="min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-2.5 sm:px-3 py-1.5 text-sm"
                   />
                   <input
                     key={`${tray.id}-${tray.priceCents}`}
                     type="text"
+                    lang="fr"
+                    spellCheck={true}
                     maxLength={10}
                     defaultValue={(tray.priceCents / 100).toFixed(2).replace('.', ',')}
                     onBlur={(e) => {
@@ -799,9 +815,9 @@ export function PizzasTab({
                         );
                       }
                     }}
-                    className="w-20 rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm font-bold text-right"
+                    className="w-16 sm:w-20 shrink-0 rounded-xl border border-stone-300 bg-white px-2 sm:px-2.5 py-1.5 text-sm font-bold text-right"
                   />
-                  <span className="text-xs font-bold text-stone-500">€</span>
+                  <span className="shrink-0 text-xs font-bold text-stone-500">€</span>
                   <button
                     type="button"
                     onClick={() =>
@@ -815,7 +831,7 @@ export function PizzasTab({
                         },
                       })
                     }
-                    className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100"
+                    className="shrink-0 rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100"
                     title="Supprimer cette plaque"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -854,6 +870,8 @@ export function PizzasTab({
                 </label>
                 <input
                   type="text"
+                  lang="fr"
+                  spellCheck={true}
                   required
                   maxLength={80}
                   value={editingPizza.name}
@@ -867,6 +885,8 @@ export function PizzasTab({
                 </label>
                 <input
                   type="text"
+                  lang="fr"
+                  spellCheck={true}
                   required
                   maxLength={10}
                   value={priceInput}
@@ -915,6 +935,8 @@ export function PizzasTab({
                 </label>
                 <input
                   type="text"
+                  lang="fr"
+                  spellCheck={true}
                   maxLength={35}
                   value={editingPizza.badge}
                   onChange={(e) => setEditingPizza({ ...editingPizza, badge: e.target.value })}
@@ -957,6 +979,8 @@ export function PizzasTab({
               <input
                 type="text"
                 maxLength={140}
+                lang="fr"
+                spellCheck={true}
                 value={editingPizza.customIngredientsNote}
                 onChange={(e) =>
                   setEditingPizza({ ...editingPizza, customIngredientsNote: e.target.value })

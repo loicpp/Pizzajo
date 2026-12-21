@@ -1,5 +1,6 @@
 import { DEFAULT_CATALOG } from './defaultCatalog';
-import { parseOpenHolidayEntry } from './scheduleUtils';
+import { parseOpenHolidayEntry, parseSpecialHoursString } from './scheduleUtils';
+import { formatPhoneForDisplay } from './textFormat';
 import type {
   AnnouncementInput,
   CatalogData,
@@ -120,7 +121,7 @@ export function sanitizeCatalogData(raw: Partial<CatalogData> | undefined | null
       schedule,
       openHolidays,
       contact: {
-        phone: String(rawContact?.phone ?? defContact.phone),
+        phone: formatPhoneForDisplay(String(rawContact?.phone ?? defContact.phone)),
         addressLine1: String(rawContact?.addressLine1 ?? defContact.addressLine1),
         addressLine2: String(rawContact?.addressLine2 ?? defContact.addressLine2),
         mapsEmbedUrl: String(rawContact?.mapsEmbedUrl ?? defContact.mapsEmbedUrl),
@@ -228,6 +229,9 @@ export function validateCatalogBeforeSave(catalog: CatalogData): string | null {
   if (contact.phone.length > 40 || contact.addressLine1.length > 160 || contact.addressLine2.length > 160) {
     return 'Les coordonnées de contact dépassent la longueur maximale autorisée.';
   }
+  if (!/^0[1-9]\d{8}$/.test(contact.phone.replace(/\s/g, ''))) {
+    return 'Le téléphone doit comporter 10 chiffres et commencer par 01 à 09 (ex : 04 72 19 66 37).';
+  }
 
   if (
     !Array.isArray(catalog.generalInfo.openHolidays) ||
@@ -290,6 +294,31 @@ export function validateAnnouncementInput(input: AnnouncementInput): string | nu
     }
     if (!input.message.trim() || input.message.trim().length > CUSTOM_INFO_MESSAGE_MAX_LEN) {
       return `Le texte doit contenir entre 1 et ${CUSTOM_INFO_MESSAGE_MAX_LEN} caractères.`;
+    }
+  } else if (input.kind === 'special_hours') {
+    if (
+      !Number.isInteger(input.announceDaysBefore) ||
+      input.announceDaysBefore < 0 ||
+      input.announceDaysBefore > 10
+    ) {
+      return 'Le préavis doit être compris entre 0 et 10 jours.';
+    }
+    if (input.title.trim().length > CUSTOM_INFO_TITLE_MAX_LEN) {
+      return `Le titre ne peut pas dépasser ${CUSTOM_INFO_TITLE_MAX_LEN} caractères.`;
+    }
+    const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const { lunch, dinner } = parseSpecialHoursString(input.message);
+    if (lunch && dinner && lunch.close > dinner.open) {
+      return 'Le service du soir doit commencer après celui du midi.';
+    }
+    if (!lunch && !dinner) {
+      return 'Veuillez activer au moins un créneau horaire (Midi ou Soir).';
+    }
+    if (lunch && (!timeRegex.test(lunch.open) || !timeRegex.test(lunch.close) || lunch.open >= lunch.close)) {
+      return 'Horaires du midi invalides : la fermeture doit être postérieure à l’ouverture.';
+    }
+    if (dinner && (!timeRegex.test(dinner.open) || !timeRegex.test(dinner.close) || dinner.open >= dinner.close)) {
+      return 'Horaires du soir invalides : la fermeture doit être postérieure à l’ouverture.';
     }
   } else {
     return 'Type de message inconnu.';
