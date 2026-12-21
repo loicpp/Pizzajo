@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+    tags: ["v*"]
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
+
+jobs:
+  verify:
+    name: Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc -b
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build production bundle & check size budget
+        env:
+          FIREBASE_CONFIG_PROD: ${{ vars.FIREBASE_CONFIG_PROD }}
+          FIREBASE_CONFIG_PREPROD: ${{ vars.FIREBASE_CONFIG_PREPROD }}
+        run: npm run build
+
+      - name: Verify expected dist artifacts
+        run: |
+          test -f dist/index.html
+          test -f dist/admin/index.html
+          test -f dist/.htaccess
+
+      - name: Audit production dependencies (informational)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+      - name: Conserver le build de production validé
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+        uses: actions/upload-artifact@v4
+        with:
+          name: production
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  preproduction:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+
+  production:
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/cd-ovh.yml
+    secrets:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+      FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}

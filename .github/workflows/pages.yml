@@ -1,0 +1,59 @@
+name: GitHub Pages
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:preprod
+        env:
+          FIREBASE_CONFIG_PROD: ${{ vars.FIREBASE_CONFIG_PROD }}
+          FIREBASE_CONFIG_PREPROD: ${{ vars.FIREBASE_CONFIG_PREPROD }}
+      - name: Vérifier les deux pages et retirer la configuration Apache
+        run: |
+          test -s dist/index.html
+          test -s dist/admin/index.html
+          sed -i '/<head>/a\    <meta name="robots" content="noindex, nofollow" />' dist/index.html
+          rm -f dist/.htaccess
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_PROVIDER_PREPROD }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_PREPROD }}
+      - name: Déployer les règles et index de préproduction
+        env:
+          PROJECT_ID: ${{ fromJSON(vars.FIREBASE_CONFIG_PREPROD).projectId }}
+        run: npx --yes firebase-tools@14.27.0 deploy --non-interactive --only firestore:rules,firestore:indexes --project "$PROJECT_ID"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

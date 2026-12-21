@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.firebase/
+.env.local
+gha-creds-*.json
+raw-assets/
+*.log
