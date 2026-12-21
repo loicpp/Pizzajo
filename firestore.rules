@@ -21,7 +21,7 @@ rules_version = '2';
 //   - endDate: string (required, YYYY-MM-DD, >= startDate)
 //   - redirectToDistributor: bool (required)
 //   - announceDaysBefore: int (required, 0..10)
-//   - distributorState: string (required, '' | 'maintenance' | 'available_notice')
+//   - distributorState: string (required, '' | 'maintenance')
 //   - style: string (required, 'info' | 'highlight' | 'warning' | 'positive')
 //   - title: string (required, 0..35 chars; 1..35 when kind == 'custom_info')
 //   - message: string (required, 0..250 chars; 1..250 when kind == 'custom_info')
@@ -161,12 +161,11 @@ service cloud.firestore {
              data.endDate >= data.startDate &&
              data.redirectToDistributor is bool &&
              validNumRange(data.announceDaysBefore, 0, 10) &&
-             data.distributorState in ['', 'maintenance', 'available_notice'] &&
+             data.distributorState == (data.kind == 'distributor_state' ? 'maintenance' : '') &&
              data.style in ['info', 'highlight', 'warning', 'positive'] &&
              validStr(data.title, 0, 35) &&
              validStr(data.message, 0, 250) &&
              (data.kind != 'custom_info' || (data.title.size() >= 1 && data.message.size() >= 1)) &&
-             (data.kind != 'distributor_state' || data.distributorState != '') &&
              data.startsAt is timestamp &&
              data.endsAt is timestamp &&
              data.endsAt > data.startsAt &&

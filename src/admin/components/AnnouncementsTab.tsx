@@ -38,7 +38,6 @@ import type {
   AnnouncementKind,
   AnnouncementRecord,
   CustomAnnouncementStyle,
-  DistributorAnnouncementState,
 } from '../../shared/types';
 import {
   CUSTOM_INFO_MESSAGE_MAX_LEN,
@@ -68,8 +67,7 @@ function recordToInput(rec: AnnouncementRecord): AnnouncementInput {
     endDate: rec.endDate,
     redirectToDistributor: rec.redirectToDistributor,
     announceDaysBefore: rec.announceDaysBefore,
-    distributorState:
-      rec.distributorState === 'available_notice' ? 'available_notice' : 'maintenance',
+    distributorState: 'maintenance',
     style: rec.style || 'info',
     title: rec.title,
     message: rec.message,
@@ -91,8 +89,8 @@ const KIND_META: Record<
     icon: CalendarClock,
   },
   distributor_state: {
-    label: 'État du distributeur',
-    desc: 'Indique une maintenance ou une information sur le distributeur 24h/24 sur une période donnée.',
+    label: 'Maintenance du distributeur',
+    desc: 'Indique une indisponibilité temporaire du distributeur sur la période choisie.',
     icon: Store,
   },
   custom_info: {
@@ -447,27 +445,6 @@ function AnnouncementEditorWithPreview({
               );
             })()}
 
-            {input.kind === 'distributor_state' && (
-              <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4">
-                <label className="block text-xs font-bold uppercase text-stone-600 mb-1.5">
-                  État du distributeur sur cette période
-                </label>
-                <select
-                  value={input.distributorState || 'maintenance'}
-                  onChange={(e) =>
-                    onChange({
-                      ...input,
-                      distributorState: e.target.value as DistributorAnnouncementState,
-                    })
-                  }
-                  className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm font-bold text-stone-900"
-                >
-                  <option value="maintenance">🔴 En maintenance / Temporairement indisponible</option>
-                  <option value="available_notice">🟢 Fraîchement réapprovisionné</option>
-                </select>
-              </div>
-            )}
-
             {input.kind === 'custom_info' && (
               <div className="space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2 items-start">
@@ -607,7 +584,16 @@ function AnnouncementEditorWithPreview({
               {formatDateStrShortFrench(input.endDate)}) :
             </p>
           )}
-          <StatusBannerStrip banner={activePreview} previewMode />
+          {input.kind === 'distributor_state' ? (
+            <>
+              <p className="text-xs text-stone-600">
+                Message accessible via le « i » sur l’accueil et affiché sous le titre du distributeur :
+              </p>
+              <p className="text-sm font-medium text-amber-900">{activePreview.message}</p>
+            </>
+          ) : (
+            <StatusBannerStrip banner={activePreview} previewMode />
+          )}
         </div>
       </div>
     </form>

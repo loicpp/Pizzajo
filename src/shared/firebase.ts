@@ -60,7 +60,9 @@ export async function fetchActivePublicCatalog(): Promise<{
 export function mapFirestoreDocToAnnouncement(
   id: string,
   raw: Record<string, unknown>
-): AnnouncementRecord {
+): AnnouncementRecord | null {
+  // Ne pas interpréter les anciennes annonces de réapprovisionnement comme des maintenances.
+  if (raw.kind === 'distributor_state' && raw.distributorState !== 'maintenance') return null;
   const tsToMs = (val: unknown) =>
     val && typeof (val as Timestamp).toMillis === 'function'
       ? (val as Timestamp).toMillis()
@@ -73,7 +75,7 @@ export function mapFirestoreDocToAnnouncement(
     endDate: String(raw.endDate ?? ''),
     redirectToDistributor: Boolean(raw.redirectToDistributor),
     announceDaysBefore: Number(raw.announceDaysBefore ?? 0),
-    distributorState: (raw.distributorState as AnnouncementRecord['distributorState']) ?? '',
+    distributorState: raw.kind === 'distributor_state' ? 'maintenance' : '',
     style: (raw.style as AnnouncementRecord['style']) ?? 'info',
     title: String(raw.title ?? ''),
     message: String(raw.message ?? ''),
@@ -99,7 +101,7 @@ export async function fetchActiveAnnouncements(): Promise<AnnouncementRecord[]> 
     const results: AnnouncementRecord[] = [];
     for (const d of snap.docs) {
       const rec = mapFirestoreDocToAnnouncement(d.id, d.data());
-      if (!rec.startDate || !rec.endDate || rec.endsAtMs < nowMs) continue;
+      if (!rec?.startDate || !rec.endDate || rec.endsAtMs < nowMs) continue;
       results.push(rec);
     }
     return results;

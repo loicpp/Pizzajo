@@ -143,7 +143,7 @@ export async function fetchAllAnnouncementsAdmin(): Promise<AnnouncementRecord[]
   const snap = await getDocs(q);
   return snap.docs
     .map((d) => mapFirestoreDocToAnnouncement(d.id, d.data()))
-    .filter((rec) => Boolean(rec.startDate && rec.endDate));
+    .filter((rec): rec is AnnouncementRecord => Boolean(rec?.startDate && rec.endDate));
 }
 
 function buildSanitizedAnnouncementPayload(input: AnnouncementInput) {

@@ -19,8 +19,8 @@ export function Navbar({ phone }: { phone: string }) {
   const cleanTel = toTelHref(displayPhone);
 
   return (
-    <header className="relative z-50 bg-[#1C1917]/95 backdrop-blur-md border-b border-white/10 text-stone-200">
-      <div className="relative mx-auto flex max-w-5xl items-center justify-between px-3.5 sm:px-6 py-3.5">
+    <header className="relative z-50 h-[var(--nav-height)] bg-[#1C1917]/95 backdrop-blur-md border-b border-white/10 text-stone-200">
+      <div className="relative mx-auto flex h-full max-w-5xl items-center justify-between px-3.5 sm:px-6">
         <a
           href="#accueil"
           className="font-script text-xl sm:text-[27px] text-white hover:text-[#EB233C] transition leading-none focus:outline-none"

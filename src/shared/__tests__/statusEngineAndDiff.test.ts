@@ -64,7 +64,7 @@ describe('statusEngine: French holidays & date helpers', () => {
 });
 
 describe('statusEngine: evaluateLiveSiteStatuses', () => {
-  it('handles distributor_state (maintenance vs available_notice) and custom_info banners', () => {
+  it('handles maintenance and custom banners, ignoring obsolete distributor notices', () => {
     const maintWin = computeEffectiveWindowMs({
       kind: 'distributor_state',
       startDate: '2026-12-14',
@@ -133,31 +133,25 @@ describe('statusEngine: evaluateLiveSiteStatuses', () => {
     });
 
     expect(res.distributorStatusMode).toBe('maintenance');
-    expect(res.banners.length).toBe(2);
+    expect(res.distributorMaintenanceMessage).toMatch(/indisponible du .*14.* au .*16.* inclus/);
+    expect(res.banners).toHaveLength(1);
     expect(res.banners.some((b) => b.title === 'Promo Soirée' && b.tone === 'highlight')).toBe(true);
     // 14 déc -> Noël est dans 11 jours -> pas encore annoncé (D-10)
     expect(res.banners.some((b) => b.id.startsWith('holiday-'))).toBe(false);
+
+    const restocked = evaluateLiveSiteStatuses({
+      // @ts-expect-error Ancienne annonce enregistrée avant la suppression de cet état.
+      announcements: [{ ...records[0], distributorState: 'available_notice' }],
+      openHolidays: [],
+      phone: '04 72 19 66 37',
+      nowDate: new Date('2026-12-14T15:00:00Z'),
+    });
+    expect(restocked.distributorStatusMode).toBe('available');
+    expect(restocked.distributorStatusText).toBe('En service');
+    expect(restocked.banners).toHaveLength(0);
   });
 
-  it('renders available_notice and closure without distributor redirect', () => {
-    const avail = renderAnnouncementInputAsBanner(
-      'a1',
-      {
-        kind: 'distributor_state',
-        startDate: '2026-12-14',
-        endDate: '2026-12-14',
-        redirectToDistributor: false,
-        announceDaysBefore: 0,
-        distributorState: 'available_notice',
-        style: 'info',
-        title: '',
-        message: '',
-      },
-      'active'
-    );
-    expect(avail.title).toMatch(/24h\/24/);
-    expect(avail.ctaTarget).toBe('#distributeur');
-
+  it('renders closure without distributor redirect', () => {
     const closureNoRedir = renderAnnouncementInputAsBanner(
       'c2',
       {
@@ -225,7 +219,7 @@ describe('statusEngine: evaluateLiveSiteStatuses', () => {
     });
     expect(activeRes.isPizzeriaExceptionallyClosedToday).toBe(true);
     expect(activeRes.distributorStatusMode).toBe('closed');
-    expect(activeRes.distributorStatusText).toBe('Distributeur fermé temporairement');
+    expect(activeRes.distributorStatusText).toBe('Hors service');
   });
 });
 
@@ -365,17 +359,16 @@ describe('holiday lunch/dinner schedules & announcement conflict detection', () 
       redirectToDistributor: false,
       distributorState: 'maintenance',
     };
-    const distAvail: AnnouncementRecord = {
+    const secondMaintenance: AnnouncementRecord = {
       ...distMaint,
       id: 'd2',
       startDate: '2026-12-23',
       endDate: '2026-12-24',
-      distributorState: 'available_notice',
     };
 
-    const conflicts = detectAnnouncementConflicts([closureA, closureB, distMaint, distAvail]);
+    const conflicts = detectAnnouncementConflicts([closureA, closureB, distMaint, secondMaintenance]);
     expect(conflicts.some((c) => c.message.includes('Chevauchement de fermetures'))).toBe(true);
-    expect(conflicts.some((c) => c.message.includes('États du distributeur contradictoires'))).toBe(
+    expect(conflicts.some((c) => c.message.includes('Chevauchement de deux maintenances'))).toBe(
       true
     );
     expect(conflicts.some((c) => c.message.includes('redirige vers le distributeur'))).toBe(true);
@@ -521,7 +514,6 @@ describe('holiday lunch/dinner schedules & announcement conflict detection', () 
 
     expect(evaluated.banners.map((b) => b.id)).toEqual([
       'closure-active', // 1. Active closure
-      'dist-maint', // 2. Distributor maintenance
       'closure-pre', // 3. Pre-announced closure
       'info-warning', // 4. Custom info (warning)
       'info-earlier', // 7. Custom info (info) with earlier startDate (12 dec)

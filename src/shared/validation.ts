@@ -282,10 +282,7 @@ export function validateAnnouncementInput(input: AnnouncementInput): string | nu
       return 'Le préavis doit être compris entre 0 et 10 jours.';
     }
   } else if (input.kind === 'distributor_state') {
-    if (
-      input.distributorState !== 'maintenance' &&
-      input.distributorState !== 'available_notice'
-    ) {
+    if (input.distributorState !== 'maintenance') {
       return 'Veuillez choisir un état valide pour le distributeur.';
     }
   } else if (input.kind === 'custom_info') {

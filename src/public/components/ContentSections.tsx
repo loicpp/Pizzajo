@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, Navigation, Phone, X } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, MapPin, Phone, X } from 'lucide-react';
 import { formatHolidayHoursSummary, formatTimeSlot } from '../../shared/scheduleUtils';
 import { STATIC_STORY_CONTENT } from '../../shared/staticContent';
 import {
@@ -316,45 +316,35 @@ export function ScheduleContactSection({
             <h2 className="section-heading text-3xl sm:text-4xl text-[#242424]">Nous Contacter</h2>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-[minmax(max-content,0.9fr)_1fr] sm:gap-4">
             <a
               href={cleanTel}
-              className="group flex items-center gap-3.5 rounded-2xl border border-stone-200/90 bg-[#FAF8F6] p-4 sm:p-5 hover:border-[#EB233C]/50 hover:bg-white transition"
+              className="group self-start justify-self-start"
             >
-              <span className="rounded-xl bg-[#EB233C]/10 p-3 text-[#EB233C] group-hover:bg-[#EB233C] group-hover:text-white transition shrink-0">
-                <Phone className="h-5 w-5" />
+              <span className="flex items-center gap-2 text-sm font-medium text-stone-700">
+                <Phone size={17} strokeWidth={1.6} aria-hidden="true" />
+                Commander par téléphone
               </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-                  Commander par téléphone
-                </p>
-                <p className="mt-0.5 text-lg font-bold text-[#242424] group-hover:text-[#EB233C] tabular-nums transition">
-                  {displayPhone}
-                </p>
-              </div>
+              <span className="mt-2 block text-2xl font-semibold text-[#EB233C] group-hover:underline underline-offset-4">
+                {displayPhone}
+              </span>
             </a>
 
             <a
               href={contact.mapsDirectionsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="group flex items-center gap-3.5 rounded-2xl border border-stone-200/90 bg-[#FAF8F6] p-4 sm:p-5 hover:border-[#EB233C]/50 hover:bg-white transition"
+              className="group border-stone-200 border-t pt-5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4 sm:text-right"
             >
-              <span className="rounded-xl bg-[#1C1917]/10 p-3 text-[#1C1917] group-hover:bg-[#EB233C] group-hover:text-white transition shrink-0">
-                <Navigation className="h-5 w-5" />
+              <span className="flex items-center gap-2 text-sm font-medium text-stone-700 sm:justify-end">
+                <MapPin size={17} strokeWidth={1.6} aria-hidden="true" />
+                Nous trouver
               </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400 flex items-center gap-1">
-                  <span>Itinéraire GPS</span>
-                  <ExternalLink className="h-3 w-3" />
-                </p>
-                <p className="mt-0.5 text-sm font-semibold text-[#242424] leading-snug">
-                  {contact.addressLine1}
-                </p>
-                <p className="text-xs font-light text-stone-500 truncate">
-                  {contact.addressLine2}
-                </p>
-              </div>
+              <span className="mt-2 block font-medium text-[#242424]">{contact.addressLine1}</span>
+              <span className="block text-sm text-stone-600">{contact.addressLine2}</span>
+              <span className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-[#C51B32] underline underline-offset-4 group-hover:text-[#242424]">
+                Itinéraire GPS <ArrowUpRight size={16} aria-hidden="true" />
+              </span>
             </a>
           </div>
 

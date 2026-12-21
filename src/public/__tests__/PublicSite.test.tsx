@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATALOG } from '../../shared/defaultCatalog';
+import { computeOpenStatus } from '../../shared/scheduleUtils';
 import { AnnouncementsBar } from '../components/AnnouncementsBar';
 import { GallerySection, ScheduleContactSection } from '../components/ContentSections';
 import { DistributorSection } from '../components/DistributorSection';
@@ -26,24 +27,97 @@ describe('Public site redesigned components', () => {
     expect(screen.queryByLabelText('Menu mobile')).not.toBeInTheDocument();
   });
 
-  it('HeroSection renders prominent status pill, welcome title, 2 CTAs, and no duplicate phone below title', () => {
+  it.each([
+    [true, 'available', '#carte'],
+    [true, 'maintenance', '#carte'],
+    [true, 'closed', '#carte'],
+    [false, 'available', '#distributeur'],
+    [false, 'maintenance', null],
+    [false, 'closed', null],
+  ] as const)('HeroSection highlights the right link when open=%s and distributor=%s', (isOpen, mode, target) => {
+    render(
+      <HeroSection
+        openStatus={{ ...computeOpenStatus(DEFAULT_CATALOG.generalInfo.schedule), isOpen }}
+        distributorStatusMode={mode}
+        distributorStatusText={mode}
+      />
+    );
+    const buttons = [
+      screen.getByRole('link', { name: /voir la carte/i }),
+      screen.getByRole('link', { name: /distributeur 24h\/24/i }),
+    ];
+    for (const button of buttons) {
+      expect(button).toHaveClass(button.getAttribute('href') === target ? 'bg-[#EB233C]' : 'border-white/35');
+    }
+  });
+
+  it.each([
+    ['maintenance', 'En maintenance'],
+    ['closed', 'Hors service'],
+  ] as const)('HeroSection hides distributor availability during %s', (mode, text) => {
+    render(
+      <HeroSection
+        openStatus={computeOpenStatus(DEFAULT_CATALOG.generalInfo.schedule)}
+        distributorStatusMode={mode}
+        distributorStatusText={text}
+      />
+    );
+    const distributor = screen.getByRole('status', { name: 'Distributeur' });
+    expect(distributor).toHaveTextContent(text);
+    expect(distributor).not.toHaveTextContent('Disponible 24h/24');
+  });
+
+  it('shows maintenance dates on demand in the hero and inline in the distributor section', async () => {
+    const user = userEvent.setup();
+    const message = 'Distributeur indisponible le 14 décembre.';
+    render(
+      <>
+        <HeroSection
+          openStatus={computeOpenStatus(DEFAULT_CATALOG.generalInfo.schedule)}
+          distributorStatusMode="maintenance"
+          distributorStatusText="En maintenance"
+          maintenanceMessage={message}
+        />
+        <DistributorSection statusMode="maintenance" statusText="En maintenance" maintenanceMessage={message} />
+      </>
+    );
+    const button = screen.getByRole('button', { name: /détails de la maintenance/i });
+    const [popup, inline] = screen.getAllByText(message);
+    expect(inline).toBeVisible();
+    expect(popup).not.toBeVisible();
+    await user.click(button);
+    expect(popup).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(popup).not.toBeVisible();
+    await user.click(button);
+    await user.click(inline);
+    expect(popup).not.toBeVisible();
+  });
+
+  it('HeroSection renders status and hours separately, welcome title, 2 CTAs, and no duplicate phone below title', () => {
     const { container } = render(
       <HeroSection
-        generalInfo={DEFAULT_CATALOG.generalInfo}
+        distributorStatusMode="available"
+        distributorStatusText="En service"
         openStatus={{
           isOpen: true,
           isExceptionalClosure: false,
-          label: 'Ouvert actuellement',
+          label: 'Ouvert ce soir jusqu’à 21h',
+          detail: 'Ce soir jusqu’à 21h',
           sublabel: 'Ferme à 21h',
           currentDayIndex: 4,
         }}
       />
     );
 
-    const section = container.querySelector('#accueil') as HTMLElement;
-    expect(section.style.minHeight).toContain('100svh');
+    const section = container.querySelector('section') as HTMLElement;
+    expect(section.style.minHeight).toBe('calc(100svh - var(--nav-height))');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/bienvenue à la pizz’à jo/i);
-    expect(screen.getByText('Ouvert actuellement')).toBeInTheDocument();
+    expect(screen.getByText('Ouvert')).toBeInTheDocument();
+    expect(screen.getByText('Ce soir jusqu’à 21h')).toBeInTheDocument();
+    const distributor = screen.getByRole('status', { name: 'Distributeur' });
+    expect(distributor).toHaveTextContent('En service');
+    expect(distributor).toHaveTextContent('Disponible 24h/24');
     expect(
       screen.queryByRole('link', { name: DEFAULT_CATALOG.generalInfo.contact.phone })
     ).not.toBeInTheDocument();
@@ -78,29 +152,29 @@ describe('Public site redesigned components', () => {
     expect(screen.getByText('Lola')).toBeInTheDocument();
   });
 
-  it('DistributorSection renders responsive srcSet and prominent status badge', () => {
+  it('DistributorSection renders responsive srcSet and updates the current status and color', () => {
     const { rerender } = render(
-      <DistributorSection statusMode="available" statusText="En service 24h/24" />
+      <DistributorSection statusMode="available" statusText="En service" />
     );
     const img = screen.getByAltText(/distributeur automatique/i);
     expect(img.getAttribute('srcset')).toContain('distributeur-sm.webp');
-    expect(screen.getByText('En service 24h/24').closest('div')).toHaveClass('bg-emerald-600');
+    const status = screen.getByRole('status');
+    expect(status.parentElement).toContainElement(img);
+    expect(status).toHaveTextContent(/^En service$/);
+    expect(status.firstElementChild).toHaveClass('bg-emerald-400');
 
     rerender(<DistributorSection statusMode="maintenance" statusText="Maintenance temporaire" />);
-    expect(screen.getByText('Maintenance temporaire').closest('div')).toHaveClass('bg-[#EB233C]');
-    expect(screen.getByTestId('icon-maintenance')).toBeInTheDocument();
+    expect(status).toHaveTextContent('Maintenance temporaire');
+    expect(status.firstElementChild).toHaveClass('bg-amber-400');
 
     rerender(
       <DistributorSection statusMode="closed" statusText="Distributeur fermé temporairement" />
     );
-    expect(screen.getByText('Distributeur fermé temporairement').closest('div')).toHaveClass(
-      'bg-[#EB233C]'
-    );
-    expect(screen.getByTestId('icon-closed')).toBeInTheDocument();
-    expect(screen.queryByTestId('icon-maintenance')).not.toBeInTheDocument();
+    expect(status).toHaveTextContent('Distributeur fermé temporairement');
+    expect(status.firstElementChild).toHaveClass('bg-red-400');
   });
 
-  it('GallerySection opens/closes lightbox and ScheduleContactSection renders contact cards & holiday hours', async () => {
+  it('GallerySection opens/closes lightbox and ScheduleContactSection renders contact links & holiday hours', async () => {
     const user = userEvent.setup();
     render(<GallerySection />);
 

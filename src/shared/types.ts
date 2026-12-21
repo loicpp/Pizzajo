@@ -116,7 +116,6 @@ export interface CatalogReleaseRecord {
 
 export type AnnouncementKind = 'closure' | 'distributor_state' | 'custom_info' | 'special_hours';
 export type CustomAnnouncementStyle = 'info' | 'highlight' | 'warning' | 'positive';
-export type DistributorAnnouncementState = 'maintenance' | 'available_notice';
 
 export interface AnnouncementInput {
   kind: AnnouncementKind;
@@ -126,7 +125,7 @@ export interface AnnouncementInput {
   redirectToDistributor: boolean;
   announceDaysBefore: number; // 0..10
   // Pour 'distributor_state'
-  distributorState: DistributorAnnouncementState | '';
+  distributorState: 'maintenance' | '';
   // Pour 'custom_info'
   style: CustomAnnouncementStyle;
   title: string;

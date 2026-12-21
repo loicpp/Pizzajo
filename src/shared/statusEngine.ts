@@ -246,19 +246,6 @@ export function renderAnnouncementInputAsBanner(
       ? `le ${formatDateStrFrench(input.startDate)}`
       : `du ${formatDateStrFrench(input.startDate)} au ${formatDateStrFrench(input.endDate)} inclus`;
 
-    if (input.distributorState === 'available_notice') {
-      return {
-        id,
-        tone: 'positive',
-        title: 'Distributeur 24h/24 fraîchement garni',
-        message:
-          'Nos pizzas fraîches artisanales sont disponibles dans le distributeur juste à côté de la pizzeria !',
-        ctaLabel: 'Voir le distributeur',
-        ctaTarget: '#distributeur',
-        dismissible: true,
-      };
-    }
-    // Par défaut 'maintenance'
     return {
       id,
       tone: 'dark',
@@ -369,6 +356,7 @@ export interface EvaluatedLiveStatuses {
   upcomingClosuresByDayIndex: Record<number, UpcomingDayClosure>;
   distributorStatusMode: DistributorStatusMode;
   distributorStatusText: string;
+  distributorMaintenanceMessage?: string;
 }
 
 function getDayIndexFromDateStr(dateStr: string): number {
@@ -380,11 +368,11 @@ function getDayIndexFromDateStr(dateStr: string): number {
 /**
  * Priorité métier d'affichage des bandeaux (plus petit = affiché plus haut) :
  * 1. Fermeture exceptionnelle en cours
- * 2. Distributeur en maintenance
+ * 2. Distributeur en maintenance (classement dans l’administration uniquement)
  * 3. Préavis de fermeture exceptionnelle à venir
  * 4..7. Information libre (rouge warning > orange highlight > vert positive > ardoise info)
  * 8. Ouverture jour férié aujourd'hui
- * 9. Distributeur disponible / ouverture jour férié à venir
+ * 9. Ouverture jour férié à venir
  */
 export function getAnnouncementDisplayPriority(
   input: Pick<AnnouncementInput, 'kind' | 'distributorState' | 'style'>,
@@ -394,7 +382,7 @@ export function getAnnouncementDisplayPriority(
     return phase === 'active' ? 1 : 3;
   }
   if (input.kind === 'distributor_state') {
-    return input.distributorState === 'maintenance' ? 2 : 9;
+    return 2;
   }
   if (input.kind === 'custom_info') {
     if (input.style === 'warning') return 4;
@@ -433,7 +421,8 @@ export function evaluateLiveSiteStatuses(params: {
   let specialHoursTodayDinner: TimeSlot | null = null;
   const upcomingSpecialHours: UpcomingSpecialHours[] = [];
   let distributorStatusMode: DistributorStatusMode = 'available';
-  let distributorStatusText = 'Distributeur en service 24h/24';
+  let distributorStatusText = 'En service';
+  let distributorMaintenanceMessage: string | undefined;
   const displayPhone = formatPhoneForDisplay(params.phone);
 
   // Dates couvertes par une fermeture exceptionnelle pour ne pas annoncer un jour férié ouvert pendant des congés
@@ -461,7 +450,7 @@ export function evaluateLiveSiteStatuses(params: {
           : 'Pizzeria et distributeur fermés';
         if (!rec.redirectToDistributor) {
           distributorStatusMode = 'closed';
-          distributorStatusText = 'Distributeur fermé temporairement';
+          distributorStatusText = 'Hors service';
         }
         rankedBanners.push({
           banner: renderAnnouncementInputAsBanner(rec.id, rec, 'active'),
@@ -470,21 +459,11 @@ export function evaluateLiveSiteStatuses(params: {
           endDate: rec.endDate,
         });
       }
-    } else if (rec.kind === 'distributor_state') {
+    } else if (rec.kind === 'distributor_state' && rec.distributorState === 'maintenance') {
       if (todayStr >= rec.startDate && todayStr <= rec.endDate) {
-        rankedBanners.push({
-          banner: renderAnnouncementInputAsBanner(rec.id, rec, 'active'),
-          priority: getAnnouncementDisplayPriority(rec, 'active'),
-          startDate: rec.startDate,
-          endDate: rec.endDate,
-        });
-        if (rec.distributorState === 'available_notice') {
-          distributorStatusMode = 'available';
-          distributorStatusText = 'Distributeur fraîchement garni';
-        } else {
-          distributorStatusMode = 'maintenance';
-          distributorStatusText = 'Maintenance temporaire';
-        }
+        distributorMaintenanceMessage = renderAnnouncementInputAsBanner(rec.id, rec, 'active').message;
+        distributorStatusMode = 'maintenance';
+        distributorStatusText = 'En maintenance';
       }
     } else if (rec.kind === 'custom_info') {
       if (todayStr >= rec.startDate && todayStr <= rec.endDate) {
@@ -649,6 +628,7 @@ export function evaluateLiveSiteStatuses(params: {
     upcomingClosuresByDayIndex,
     distributorStatusMode,
     distributorStatusText,
+    distributorMaintenanceMessage: distributorStatusMode === 'maintenance' ? distributorMaintenanceMessage : undefined,
   };
 }
 
@@ -699,12 +679,7 @@ function checkPairConflict(
   }
 
   if (a.kind === 'distributor_state' && b.kind === 'distributor_state') {
-    if (a.distributorState !== b.distributorState) {
-      return `États du distributeur contradictoires sur des dates communes (${periodA} : ${
-        a.distributorState === 'maintenance' ? 'maintenance' : 'disponible'
-      } vs ${periodB} : ${b.distributorState === 'maintenance' ? 'maintenance' : 'disponible'}).`;
-    }
-    return `Chevauchement de deux messages sur l’état du distributeur (${periodA} et ${periodB}).`;
+    return `Chevauchement de deux maintenances du distributeur (${periodA} et ${periodB}).`;
   }
 
   const closure = a.kind === 'closure' ? a : b.kind === 'closure' ? b : null;
@@ -715,15 +690,6 @@ function checkPairConflict(
         closure.startDate,
         closure.endDate
       )}) alors que le distributeur est marqué en maintenance (${formatPeriodShort(
-        dist.startDate,
-        dist.endDate
-      )}).`;
-    }
-    if (!closure.redirectToDistributor && dist.distributorState === 'available_notice') {
-      return `Incohérence : une fermeture marque le distributeur 24h/24 comme fermé (${formatPeriodShort(
-        closure.startDate,
-        closure.endDate
-      )}) alors qu’un autre message l’annonce disponible (${formatPeriodShort(
         dist.startDate,
         dist.endDate
       )}).`;

@@ -86,7 +86,7 @@ export function PublicApp() {
   );
 
   return (
-    <div className="public-site min-h-screen flex flex-col">
+    <div id="accueil" className="public-site min-h-screen flex flex-col [--nav-height:4.25rem] lg:[--nav-height:3.75rem]">
       {/* La Navbar seule occupe le flux ; AnnouncementsBar flotte juste en dessous en overlay pour ne jamais décaler la page à la fermeture */}
       <div className="sticky top-0 z-40 relative">
         <Navbar phone={catalog.generalInfo.contact.phone} />
@@ -96,11 +96,17 @@ export function PublicApp() {
       </div>
 
       <main className="flex-1">
-        <HeroSection generalInfo={catalog.generalInfo} openStatus={openStatus} />
+        <HeroSection
+          openStatus={openStatus}
+          distributorStatusMode={evaluatedStatuses.distributorStatusMode}
+          distributorStatusText={evaluatedStatuses.distributorStatusText}
+          maintenanceMessage={evaluatedStatuses.distributorMaintenanceMessage}
+        />
         <MenuSection catalog={catalog} />
         <DistributorSection
           statusMode={evaluatedStatuses.distributorStatusMode}
           statusText={evaluatedStatuses.distributorStatusText}
+          maintenanceMessage={evaluatedStatuses.distributorMaintenanceMessage}
         />
         <GallerySection />
         <ReviewsSection uuid={catalog.generalInfo.contact.googleReviewsUuid} />

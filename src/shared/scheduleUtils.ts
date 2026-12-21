@@ -151,6 +151,7 @@ function hhmmToMinutes(hhmm: string): number {
 }
 
 export interface OpenStatusResult {
+  detail: string;
   isOpen: boolean;
   isExceptionalClosure: boolean;
   label: string;
@@ -207,6 +208,7 @@ export function computeOpenStatus(
       isOpen: false,
       isExceptionalClosure: true,
       label: 'Fermeture exceptionnelle',
+      detail: 'Fermeture exceptionnelle',
       sublabel: options.activeClosureTitle || 'Distributeur 24h/24 disponible juste à côté',
       currentDayIndex,
     };
@@ -234,6 +236,7 @@ export function computeOpenStatus(
           isOpen: true,
           isExceptionalClosure: false,
           label: `Ouvert (${sLabel})`,
+          detail: `Jusqu’à ${openUntil} · ${sLabel}`,
           sublabel: `Ferme à ${openUntil} • Commandes au 04 72 19 66 37`,
           currentDayIndex,
         };
@@ -250,6 +253,7 @@ export function computeOpenStatus(
         label: nextSlot
           ? `Ouvre à ${nextSlot.open.replace(':', 'h').replace('h00', 'h')} (${sLabel})`
           : `Fermé (${sLabel})`,
+        detail: nextSlot ? `Réouverture à ${nextSlot.open.replace(':', 'h').replace('h00', 'h')} · ${sLabel}` : sLabel,
         sublabel: 'Distributeur 24h/24 disponible juste à côté',
         currentDayIndex,
       };
@@ -266,6 +270,7 @@ export function computeOpenStatus(
           isOpen: true,
           isExceptionalClosure: false,
           label: `Ouvert (${options.openHolidayTodayLabel || 'Jour férié'})`,
+          detail: `Jusqu’à ${openUntil} · ${options.openHolidayTodayLabel || 'Jour férié'}`,
           sublabel: `Ferme à ${openUntil} • Commandes au 04 72 19 66 37`,
           currentDayIndex,
         };
@@ -282,6 +287,9 @@ export function computeOpenStatus(
         label: nextSlot
           ? `Ouvre à ${nextSlot.open.replace(':', 'h').replace('h00', 'h')} (${options.openHolidayTodayLabel || 'Jour férié'})`
           : `Fermé (${options.openHolidayTodayLabel || 'Jour férié'})`,
+        detail: nextSlot
+          ? `Réouverture à ${nextSlot.open.replace(':', 'h').replace('h00', 'h')} · ${options.openHolidayTodayLabel || 'Jour férié'}`
+          : options.openHolidayTodayLabel || 'Jour férié',
         sublabel: 'Distributeur 24h/24 disponible juste à côté',
         currentDayIndex,
       };
@@ -291,6 +299,7 @@ export function computeOpenStatus(
         isOpen: true,
         isExceptionalClosure: false,
         label: `Ouverture spéciale (${options.openHolidayTodayLabel || 'Jour férié'})`,
+        detail: `Ouverture spéciale · ${options.openHolidayTodayLabel || 'Jour férié'}`,
         sublabel: 'Commandes au 04 72 19 66 37',
         currentDayIndex,
       };
@@ -302,6 +311,7 @@ export function computeOpenStatus(
       isOpen: false,
       isExceptionalClosure: false,
       label: 'Pizzeria fermée aujourd’hui',
+      detail: 'Toute la journée',
       sublabel: 'Distributeur 24h/24 disponible juste à côté',
       currentDayIndex,
     };
@@ -313,6 +323,7 @@ export function computeOpenStatus(
       isOpen: true,
       isExceptionalClosure: false,
       label: `Ouvert ce midi jusqu’à ${lunchClose}`,
+      detail: `Ce midi jusqu’à ${lunchClose}`,
       sublabel: 'Commandes au 04 72 19 66 37',
       currentDayIndex,
     };
@@ -324,6 +335,7 @@ export function computeOpenStatus(
       isOpen: true,
       isExceptionalClosure: false,
       label: `Ouvert ce soir jusqu’à ${dinnerClose}`,
+      detail: `Ce soir jusqu’à ${dinnerClose}`,
       sublabel: 'Commandes au 04 72 19 66 37',
       currentDayIndex,
     };
@@ -336,6 +348,7 @@ export function computeOpenStatus(
       isOpen: false,
       isExceptionalClosure: false,
       label: `Fermé • Ouvre à ${nextOpen}`,
+      detail: `Réouverture à ${nextOpen}`,
       sublabel: 'Distributeur disponible 24h/24 juste à côté',
       currentDayIndex,
     };
@@ -347,6 +360,7 @@ export function computeOpenStatus(
       isOpen: false,
       isExceptionalClosure: false,
       label: `Fermé • Ouvre ce soir à ${nextOpen}`,
+      detail: `Réouverture ce soir à ${nextOpen}`,
       sublabel: 'Distributeur disponible 24h/24 juste à côté',
       currentDayIndex,
     };
@@ -356,6 +370,7 @@ export function computeOpenStatus(
     isOpen: false,
     isExceptionalClosure: false,
     label: 'Pizzeria actuellement fermée',
+    detail: 'Service terminé pour aujourd’hui',
     sublabel: 'Distributeur 24h/24 disponible juste à côté',
     currentDayIndex,
   };

@@ -236,8 +236,9 @@ describe('validateAnnouncementInput', () => {
     };
     expect(validateAnnouncementInput(baseDist)).toBeNull();
     expect(
+      // @ts-expect-error Ancien état reçu depuis un client obsolète.
       validateAnnouncementInput({ ...baseDist, distributorState: 'available_notice' })
-    ).toBeNull();
+    ).toMatch(/état valide/i);
     expect(validateAnnouncementInput({ ...baseDist, distributorState: '' })).toMatch(
       /état valide/i
     );

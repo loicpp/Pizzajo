@@ -1,5 +1,4 @@
 export const STATIC_DISTRIBUTOR_CONTENT = {
-  badgeText: '7 jours / 7 • 24 heures / 24',
   title: 'Le Distributeur La Pizz’à Jo',
   subtitle:
     'Toutes les pizzas de ce distributeur sont fabriquées artisanalement par La Pizz’à Jo',

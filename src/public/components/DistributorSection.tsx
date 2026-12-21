@@ -1,15 +1,21 @@
-import { Clock, CreditCard, Lock, MapPin, Wrench } from 'lucide-react';
+import { CreditCard, Info, MapPin } from 'lucide-react';
 import { STATIC_DISTRIBUTOR_CONTENT } from '../../shared/staticContent';
 import type { DistributorStatusMode } from '../../shared/types';
 
 export function DistributorSection({
   statusMode,
   statusText,
+  maintenanceMessage,
 }: {
   statusMode: DistributorStatusMode;
   statusText: string;
+  maintenanceMessage?: string;
 }) {
-  const isAvailable = statusMode === 'available';
+  const tone = {
+    available: 'bg-emerald-400',
+    maintenance: 'bg-amber-400',
+    closed: 'bg-red-400',
+  }[statusMode];
 
   return (
     <section id="distributeur" className="bg-[#FAF8F6] py-20 sm:py-28 px-4 sm:px-6">
@@ -17,7 +23,7 @@ export function DistributorSection({
         <div className="grid gap-12 lg:gap-16 md:grid-cols-12 items-center">
           {/* Photo réelle du distributeur (responsive srcSet conservé) */}
           <div className="md:col-span-5">
-            <div className="mx-auto max-w-sm overflow-hidden rounded-2xl shadow-md bg-white">
+            <div className="relative mx-auto max-w-sm overflow-hidden rounded-2xl shadow-md bg-white">
               <img
                 src="./images/distributeur.webp"
                 srcSet="./images/distributeur-sm.webp 640w, ./images/distributeur.webp 1200w"
@@ -26,6 +32,13 @@ export function DistributorSection({
                 loading="lazy"
                 className="w-full h-auto object-cover"
               />
+              <div
+                role="status"
+                className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-3 bg-linear-to-t from-black/90 via-black/65 to-transparent px-3 pt-14 pb-2.5 text-center text-lg font-semibold text-white"
+              >
+                <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full motion-safe:animate-pulse ${tone}`} />
+                {statusText}
+              </div>
             </div>
           </div>
 
@@ -33,28 +46,14 @@ export function DistributorSection({
           <div className="md:col-span-7 space-y-6">
             <div>
               <h2 className="section-heading text-3xl sm:text-4xl text-[#242424]">
-                Distributeur 24h/24 & 7j/7
+                Distributeur 24h/24 et 7j/7
               </h2>
-            </div>
-
-            <div
-              className={`inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-xs sm:text-sm font-semibold shadow-sm ${
-                isAvailable
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-[#EB233C] text-white'
-              }`}
-            >
-              {statusMode === 'maintenance' ? (
-                <Wrench className="h-4 w-4 shrink-0" data-testid="icon-maintenance" />
-              ) : statusMode === 'closed' ? (
-                <Lock className="h-4 w-4 shrink-0" data-testid="icon-closed" />
-              ) : (
-                <>
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-200 shadow-[0_0_8px_#a7f3d0] shrink-0" />
-                  <Clock className="h-4 w-4 shrink-0" data-testid="icon-available" />
-                </>
+              {statusMode === 'maintenance' && maintenanceMessage && (
+                <p className="mt-4 flex items-start gap-2 text-base font-medium text-amber-900">
+                  <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+                  {maintenanceMessage}
+                </p>
               )}
-              <span>{statusText || STATIC_DISTRIBUTOR_CONTENT.badgeText}</span>
             </div>
 
             <p className="text-base sm:text-lg text-[#242424] font-normal leading-relaxed">
