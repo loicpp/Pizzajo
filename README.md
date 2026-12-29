@@ -100,6 +100,8 @@ L’audit npm reste informatif. Après succès uniquement :
 
 - Push sur `main` : compilation préproduction, règles et index Firestore de préproduction, puis GitHub Pages.
 - Push d’un tag `v*` : CI sur le commit tagué, règles et index de production, puis transfert du build validé vers OVH.
+
+Le déploiement utilise SFTP sur le port 22. Dans l’environnement GitHub `OVH`, renseigner les secrets `FTP_SERVER` (hôte SFTP seul), `FTP_USERNAME`, `FTP_PASSWORD` et `SFTP_KNOWN_HOSTS`. Ce dernier contient une ligne OpenSSH complète (`hôte type-de-clé clé-publique`) pour cet hôte. Utiliser une clé déjà vérifiée ou comparer son empreinte avec celle fournie par OVH via un canal indépendant avant de l’enregistrer. La variable `FTP_SERVER_DIR` désigne le dossier distant existant (`./www/` par défaut). Le transfert remplace les fichiers présents dans le build et conserve les autres fichiers distants.
   Créer les tags manuellement sur un commit validé de `main`. Publier une release sur un tag déjà poussé ne redéploie pas.
 - Autres branches et pull requests : aucun déploiement.
 

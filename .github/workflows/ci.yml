@@ -88,15 +88,16 @@ jobs:
     environment: OVH
 
     steps:
-      - name: Vérifier les secrets FTP de l’environnement OVH
+      - name: Vérifier les secrets SFTP de l’environnement OVH
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          SFTP_KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
         shell: bash
         run: |
           missing=0
-          for key in FTP_SERVER FTP_USERNAME FTP_PASSWORD; do
+          for key in FTP_SERVER FTP_USERNAME FTP_PASSWORD SFTP_KNOWN_HOSTS; do
             if [[ ! ${!key} =~ [^[:space:]] ]]; then
               echo "::error::OVH : secret $key absent ou vide"
               missing=1
@@ -124,6 +125,18 @@ jobs:
           test -f dist/admin/index.html
           test -f dist/.htaccess
 
+      - name: Installer sshpass
+        run: command -v sshpass || sudo apt-get install -y sshpass
+
+      - name: Vérifier la connexion SFTP et le dossier OVH
+        env: &ovh_sftp
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          SSHPASS: ${{ secrets.FTP_PASSWORD }}
+          SFTP_KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
+          FTP_SERVER_DIR: ${{ vars.FTP_SERVER_DIR || './www/' }}
+        run: bash scripts/ovh-sftp.sh check
+
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_PROVIDER_PROD }}
@@ -133,12 +146,6 @@ jobs:
           PROJECT_ID: ${{ fromJSON(vars.FIREBASE_CONFIG_PROD).projectId }}
         run: npx --yes firebase-tools@14.27.0 deploy --non-interactive --only firestore:rules,firestore:indexes --project "$PROJECT_ID"
 
-      - name: Deploy dist/ to OVH via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
-          local-dir: ./dist/
-          server-dir: ${{ vars.FTP_SERVER_DIR || './www/' }}
+      - name: Déployer dist/ sur OVH via SFTP
+        env: *ovh_sftp
+        run: bash scripts/ovh-sftp.sh deploy
