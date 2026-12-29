@@ -84,7 +84,7 @@ export function SiteSettingsTab({
             Horaires de la Pizzeria (Format 24h)
           </h3>
           <p className="text-xs text-stone-500">
-            Le badge « Ouvert / Fermé » en haut du site se calcule automatiquement à partir de cette grille.
+            Le badge « Ouverte / Fermée » en haut du site se calcule automatiquement à partir de cette grille.
           </p>
         </div>
 
@@ -113,7 +113,7 @@ export function SiteSettingsTab({
                       onChange={(e) => updateDay(day.dayIndex, { closed: e.target.checked })}
                       className="h-4 w-4 accent-red-600"
                     />
-                    Fermé
+                    Fermée
                   </label>
                 </div>
 
@@ -258,7 +258,7 @@ export function SiteSettingsTab({
                     <span className="text-sm font-bold text-stone-900">{holiday.label}</span>
                     {checked && (
                       <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                        Ouvert • Annonce auto J-10
+                        Ouverte • Annonce auto J-10
                       </span>
                     )}
                   </label>

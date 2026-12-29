@@ -115,7 +115,7 @@ export function HeroSection({
         <div className="mx-auto mb-9 grid max-w-2xl grid-cols-2 grid-rows-[auto_auto_auto] gap-y-1 divide-x divide-white/30 sm:gap-y-1.5">
           <HeroStatus
             name="Pizzeria"
-            label={openStatus.isOpen ? 'Ouvert' : 'Fermé'}
+            label={openStatus.isOpen ? 'Ouverte' : 'Fermée'}
             detail={openStatus.detail}
             color={statusColor}
           />

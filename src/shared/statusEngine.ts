@@ -296,7 +296,7 @@ export function renderAnnouncementInputAsBanner(
       tone: 'positive',
       title: customLabel
         ? `Horaires exceptionnels — ${customLabel}`
-        : 'Ouvert aujourd’hui (horaires exceptionnels)',
+        : 'Ouverte aujourd’hui (horaires exceptionnels)',
       message: baseMsg,
       ctaLabel: 'Voir nos horaires',
       ctaTarget: '#horaires',
@@ -549,7 +549,7 @@ export function evaluateLiveSiteStatuses(params: {
           banner: {
             id: `holiday-${holidayId}-${dateStr}`,
             tone: 'positive',
-            title: `Ouvert aujourd’hui (${shortLabel})`,
+            title: `Ouverte aujourd’hui (${shortLabel})`,
             message: `La Pizz’à Jo est ouverte en ce jour férié${hoursSuffix} ! Commandes par téléphone au ${displayPhone}.`,
             ctaLabel: `Appeler le ${displayPhone}`,
             ctaTarget: cleanTel,

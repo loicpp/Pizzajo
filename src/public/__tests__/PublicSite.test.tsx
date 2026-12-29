@@ -102,7 +102,7 @@ describe('Public site redesigned components', () => {
         openStatus={{
           isOpen: true,
           isExceptionalClosure: false,
-          label: 'Ouvert ce soir jusqu’à 21h',
+          label: 'Ouverte ce soir jusqu’à 21h',
           detail: 'Ce soir jusqu’à 21h',
           sublabel: 'Ferme à 21h',
           currentDayIndex: 4,
@@ -113,7 +113,7 @@ describe('Public site redesigned components', () => {
     const section = container.querySelector('section') as HTMLElement;
     expect(section.style.minHeight).toBe('calc(100svh - var(--nav-height))');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/bienvenue à la pizz’à jo/i);
-    expect(screen.getByText('Ouvert')).toBeInTheDocument();
+    expect(screen.getByText('Ouverte')).toBeInTheDocument();
     expect(screen.getByText('Ce soir jusqu’à 21h')).toBeInTheDocument();
     const distributor = screen.getByRole('status', { name: 'Distributeur' });
     expect(distributor).toHaveTextContent('En service');
@@ -214,7 +214,7 @@ describe('Public site redesigned components', () => {
     expect(screen.getByText(/midi 11h - 13h • soir 18h - 21h/i)).toBeInTheDocument();
 
     // Base hours remain visible alongside the 3 exceptional closure notes (Mercredi, Jeudi, Vendredi)
-    expect(screen.getAllByText(/fermé exceptionnellement le/i)).toHaveLength(3);
+    expect(screen.getAllByText(/fermée exceptionnellement le/i)).toHaveLength(3);
     expect(screen.getAllByText('11h - 13h').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('18h - 22h')).toHaveLength(2);
   });

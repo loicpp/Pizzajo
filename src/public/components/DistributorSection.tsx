@@ -62,7 +62,7 @@ export function DistributorSection({
 
             <p className="text-sm sm:text-base text-stone-600 font-light leading-relaxed">
               Disponibles <strong>chaudes en 3 minutes</strong> (réchauffées au four sur place) ou{' '}
-              <strong>froides</strong> à cuire chez vous.
+              <strong>à réchauffer chez vous</strong>.
             </p>
 
             <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 text-xs sm:text-sm text-stone-500">

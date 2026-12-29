@@ -18,7 +18,7 @@ Le projet local `demo-pizzajo` est éphémère. `npm run emulators` reste dispon
 
 Pour tester sur téléphone : `npm run dev -- --lan` (équivalent à `npm run dev -- --host 0.0.0.0`).
 Ouvrir l’adresse réseau affichée par Vite, avec `/admin/` pour l’administration.
-Vite relaie les appels Auth et Firestore sur le port 5173. Utiliser uniquement sur un réseau de confiance :
+Vite relaie les appels Auth et Firestore sur le port 5173 ou le prochain port disponible. Si le port change, utilisez les URL affichées dans le terminal. Utiliser uniquement sur un réseau de confiance :
 les appareils connectés peuvent accéder au site et aux données de test.
 
 - Vitrine publique : `http://localhost:5173/`

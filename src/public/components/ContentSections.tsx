@@ -221,7 +221,7 @@ export function ScheduleContactSection({
                     </span>
 
                     {day.closed ? (
-                      <span className="text-stone-400">Fermé</span>
+                      <span className="text-stone-400">Fermée</span>
                     ) : (
                       <span
                         className={`text-right tabular-nums ${
@@ -240,8 +240,8 @@ export function ScheduleContactSection({
                   {exceptionalClosure && (
                     <p className="mt-1 text-right text-xs font-medium text-[#EB233C]">
                       {exceptionalClosure.isToday
-                        ? 'Fermé exceptionnellement aujourd’hui'
-                        : `Fermé exceptionnellement le ${formatDateStrShortFrench(
+                        ? 'Fermée exceptionnellement aujourd’hui'
+                        : `Fermée exceptionnellement le ${formatDateStrShortFrench(
                             exceptionalClosure.dateStr
                           )}`}
                     </p>
@@ -268,7 +268,7 @@ export function ScheduleContactSection({
                         <span>
                           {h.label} ({h.isToday ? 'Aujourd’hui' : `Le ${formatDateStrShortFrench(h.dateStr)}`})
                         </span>
-                        <span className="text-right text-amber-900">{hours || 'Ouvert'}</span>
+                        <span className="text-right text-amber-900">{hours || 'Ouverte'}</span>
                       </div>
                     );
                   })}
@@ -296,7 +296,7 @@ export function ScheduleContactSection({
                         <span>
                           {s.label} ({dateLabel})
                         </span>
-                        <span className="text-right text-amber-900">{hours || 'Ouvert'}</span>
+                        <span className="text-right text-amber-900">{hours || 'Ouverte'}</span>
                       </div>
                     );
                   })}
