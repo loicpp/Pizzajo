@@ -18,6 +18,22 @@ jobs:
     environment: OVH
 
     steps:
+      - name: Vérifier les secrets FTP de l’environnement OVH
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        shell: bash
+        run: |
+          missing=0
+          for key in FTP_SERVER FTP_USERNAME FTP_PASSWORD; do
+            if [[ ! ${!key} =~ [^[:space:]] ]]; then
+              echo "::error::OVH : secret $key absent ou vide"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
