@@ -2,13 +2,6 @@ name: CD - Deploy to OVH (FTP)
 
 on:
   workflow_call:
-    secrets:
-      FTP_SERVER:
-        required: true
-      FTP_USERNAME:
-        required: true
-      FTP_PASSWORD:
-        required: true
 
 permissions:
   contents: read
@@ -22,6 +15,7 @@ jobs:
   deploy:
     name: Deploy to OVH
     runs-on: ubuntu-latest
+    environment: OVH
 
     steps:
       - name: Checkout repository
